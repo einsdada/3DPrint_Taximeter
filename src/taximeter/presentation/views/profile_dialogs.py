@@ -1,67 +1,103 @@
-import tkinter as tk
-from tkinter import ttk
-import json
-import re
-from pathlib import Path
-from ...domain.pricing import CONFIG_PATH, CONFIG_TEMPLATE_PATH, PROFILE_DEFAULTS
+from ...domain.pricing import validate_profile
 
 
 class ProfileDialogsMixin:
     def _save_profile(self, *_: object) -> None:
-        if not self._loading_profile:
-            self.profiles[self.edit_material.get()] = {key: variable.get() for key, variable in self.profile_vars.items()}
-            self._persist_profiles()
+        if self._loading_profile:
+            return
+        candidate = {key: variable.get() for key, variable in self.profile_vars.items()}
+        try:
+            validate_profile(self._numbers(candidate, "请填写完整的耗材参数。"))
+        except ValueError as error:
+            self._set_profile_validation_error(str(error))
+            return
+        self._set_profile_validation_error(None)
+        self.profiles[self.edit_material.get()] = candidate
+        self._schedule_profile_save()
+        self._invalidate_quote()
+
+    def _set_profile_validation_error(self, message: str | None) -> None:
+        self._profile_input_error = message
+        notice = getattr(self, "profile_validation_notice", None)
+        if notice is not None:
+            notice.set(f"参数无效：{message}" if message else "")
 
     def _load_profile(self, *_: object) -> None:
         self._loading_profile = True
-        for key, variable in self.profile_vars.items():
-            variable.set(self.profiles[self.edit_material.get()][key])
-        self._loading_profile = False
-
-    @staticmethod
-    def _normalize_profile(profile: dict[str, object]) -> dict[str, str]:
-        template = next(iter(PROFILE_DEFAULTS.values()))
-        return {key: str(profile.get(key, default)) for key, default in template.items()}
+        try:
+            for key, variable in self.profile_vars.items():
+                variable.set(self.profiles[self.edit_material.get()][key])
+        finally:
+            self._loading_profile = False
+        self._set_profile_validation_error(None)
 
     def _load_profiles(self) -> dict[str, dict[str, str]]:
-        # 优先读取用户本机配置；首次运行时再从带中文注释的模板读取默认值。
-        for path, is_template in ((CONFIG_PATH, False), (CONFIG_TEMPLATE_PATH, True)):
-            if not path.exists():
-                continue
-            try:
-                with path.open("r", encoding="utf-8") as file:
-                    content = file.read()
-                if is_template:
-                    # 模板使用 JSONC；当前模板的注释均为独立的 // 行。
-                    content = re.sub(r"(?m)^\s*//.*$", "", content)
-                stored_profiles = json.loads(content)
-                if not isinstance(stored_profiles, dict) or not stored_profiles:
-                    raise ValueError("配置内容为空或格式不正确")
-                profiles = {
-                    str(name): self._normalize_profile(values)
-                    for name, values in stored_profiles.items()
-                    if isinstance(name, str) and name.strip() and isinstance(values, dict)
-                }
-                if profiles:
-                    return profiles
-            except (OSError, ValueError, json.JSONDecodeError):
-                continue
-        return {name: values.copy() for name, values in PROFILE_DEFAULTS.items()}
+        profiles, error, needs_initialization = self.profile_repository.load()
+        self._profile_load_error = error
+        self._profiles_need_initialization = needs_initialization
+        return profiles
 
-    def _persist_profiles(self) -> None:
+    def _persist_profiles(self) -> bool:
         try:
-            temporary_path = CONFIG_PATH.with_suffix(".tmp")
-            with temporary_path.open("w", encoding="utf-8") as file:
-                json.dump(self.profiles, file, ensure_ascii=False, indent=2)
-            temporary_path.replace(CONFIG_PATH)
-        except OSError:
-            # 保存失败时保留内存中的数据，避免输入过程被中断。
-            pass
+            self.profile_repository.save(self.profiles)
+        except OSError as error:
+            self._profile_save_error = str(error)
+            return False
+        self._profile_save_error = None
+        self._profiles_need_initialization = False
+        return True
+
+    def _save_profiles(self) -> bool:
+        if self._persist_profiles():
+            self._profile_save_error_shown = False
+            return True
+        if not getattr(self, "_profile_save_error_shown", False):
+            self._profile_save_error_shown = True
+            self.show_centered_alert(
+                "保存失败",
+                f"耗材参数未能写入 {self.profile_repository.config_path}：{self._profile_save_error}\n"
+                "本次修改只在当前运行中生效。",
+            )
+        return False
+
+    def _schedule_profile_save(self) -> None:
+        pending = getattr(self, "_profile_save_job", None)
+        if pending is not None:
+            self.after_cancel(pending)
+        self._profile_save_job = self.after(300, self._flush_profile_save)
+
+    def _flush_profile_save(self) -> None:
+        self._profile_save_job = None
+        self._save_profiles()
+
+    def _flush_pending_profile_save(self) -> None:
+        pending = getattr(self, "_profile_save_job", None)
+        if pending is not None:
+            self.after_cancel(pending)
+            self._profile_save_job = None
+            self._save_profiles()
+
+    def _cancel_pending_profile_save(self) -> None:
+        pending = getattr(self, "_profile_save_job", None)
+        if pending is not None:
+            self.after_cancel(pending)
+            self._profile_save_job = None
+
+    def _save_profiles_now(self) -> None:
+        self._cancel_pending_profile_save()
+        self._save_profiles()
 
     def _refresh_material_options(self) -> None:
         materials = tuple(self.profiles)
         self.order_material_combo.configure(values=materials)
         self.edit_material_combo.configure(values=materials)
+        statistics_combo = getattr(self, "statistics_material_combo", None)
+        if statistics_combo is not None:
+            values = ("全部耗材", *materials)
+            statistics_combo.configure(values=values)
+            if self.statistics_material_filter.get() not in values:
+                self.statistics_material_filter.set("全部耗材")
+            self._refresh_statistics()
 
     def _new_material_name(self, title: str) -> str | None:
         name = self.ask_centered_text(title, "耗材名称：")
@@ -80,11 +116,11 @@ class ProfileDialogsMixin:
         name = self._new_material_name("新增耗材")
         if not name:
             return
-        self.profiles[name] = self._normalize_profile(PROFILE_DEFAULTS["PLA"])
+        self.profiles[name] = self.profile_repository.default_profiles["PLA"].copy()
         self._refresh_material_options()
         self.edit_material.set(name)
         self.order_material.set(name)
-        self._persist_profiles()
+        self._save_profiles_now()
 
     def _copy_material(self) -> None:
         name = self._new_material_name("复制当前耗材配置")
@@ -94,7 +130,7 @@ class ProfileDialogsMixin:
         self._refresh_material_options()
         self.edit_material.set(name)
         self.order_material.set(name)
-        self._persist_profiles()
+        self._save_profiles_now()
 
     def _delete_material(self) -> None:
         if len(self.profiles) == 1:
@@ -109,4 +145,4 @@ class ProfileDialogsMixin:
         self.edit_material.set(replacement)
         if self.order_material.get() == name:
             self.order_material.set(replacement)
-        self._persist_profiles()
+        self._save_profiles_now()

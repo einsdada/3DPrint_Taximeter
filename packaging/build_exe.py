@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = ROOT / "src" / "main.py"
-OUTPUT_DIR = ROOT / ROOT.name
+OUTPUT_DIR = ROOT / "3DPrintTaximeterAPP"
 OUTPUT_DATA_DIR = OUTPUT_DIR / "data"
 OUTPUT_EXE = OUTPUT_DIR / "3DPrintTaximeter.exe"
 REQUIRED_DATA_FILES = (
@@ -40,6 +40,10 @@ def main() -> int:
         str(OUTPUT_DIR),
         "--workpath",
         str(ROOT / "build"),
+        "--add-data",
+        f"{ROOT / 'data' / 'material_profiles.template.jsonc'};data",
+        "--add-data",
+        f"{ROOT / 'data' / 'app_settings.json'};data",
         "--add-data",
         f"{ROOT / 'assets' / 'app_icon_final.png'};assets",
         "--add-data",

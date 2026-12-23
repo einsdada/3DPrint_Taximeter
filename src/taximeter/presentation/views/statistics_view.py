@@ -1,25 +1,39 @@
 import tkinter as tk
 from tkinter import ttk
-from datetime import date, datetime, timedelta
-import calendar
+from datetime import date, datetime
+from ...application import statistics_service
+from .date_picker_dialog import DatePickerDialog
 
 
 class StatisticsViewMixin:
     def _build_statistics_tab(self, parent: ttk.Frame) -> None:
+        self.statistics_page = 1
+        self._build_statistics_toolbar(parent)
+        self._build_statistics_filters(parent)
+        self._build_statistics_table(parent)
+        self._build_statistics_actions(parent)
+        self.statistics_tree.bind("<Double-1>", lambda _event: self.view_selected_statistics())
+        self._refresh_statistics()
+
+    def _build_statistics_toolbar(self, parent: ttk.Frame) -> None:
         toolbar = ttk.Frame(parent)
         toolbar.pack(fill="x", pady=(0, 10))
         self.statistics_summary = tk.StringVar(value="尚未加入统计订单")
         ttk.Label(toolbar, textvariable=self.statistics_summary, style="Hint.TLabel").pack(side="left")
 
-        filters = ttk.LabelFrame(parent, text="筛选查询", padding=8)
-        filters.pack(fill="x", pady=(0, 10))
+    def _build_statistics_filters(self, parent: ttk.Frame) -> None:
         self.statistics_query = tk.StringVar()
         self.statistics_material_filter = tk.StringVar(value="全部耗材")
         self.statistics_date_range = tk.StringVar(value="全部时间")
         self.statistics_start_date = tk.StringVar()
         self.statistics_end_date = tk.StringVar()
+        filters = ttk.LabelFrame(parent, text="筛选查询", padding=8)
+        filters.pack(fill="x", pady=(0, 10))
+        self._build_statistics_basic_filters(filters)
+        self._build_statistics_date_filters(filters)
 
-        basic_filters = ttk.Frame(filters)
+    def _build_statistics_basic_filters(self, parent: ttk.Frame) -> None:
+        basic_filters = ttk.Frame(parent)
         basic_filters.pack(fill="x")
         ttk.Label(basic_filters, text="关键词").pack(side="left")
         query_entry = ttk.Entry(basic_filters, textvariable=self.statistics_query, width=20)
@@ -38,7 +52,8 @@ class StatisticsViewMixin:
         ttk.Button(basic_filters, text="重置", command=self.reset_statistics_filter).pack(side="left", padx=(6, 0))
         ttk.Label(basic_filters, text="↓ 升序（小到大）  ↑ 降序（大到小）", style="Hint.TLabel").pack(side="right")
 
-        date_filters = ttk.Frame(filters)
+    def _build_statistics_date_filters(self, parent: ttk.Frame) -> None:
+        date_filters = ttk.Frame(parent)
         date_filters.pack(fill="x", pady=(8, 0))
         ttk.Label(date_filters, text="时间范围").pack(side="left")
         date_range_combo = ttk.Combobox(
@@ -60,6 +75,7 @@ class StatisticsViewMixin:
         self.statistics_end_entry.bind("<Button-1>", lambda _event: self._open_date_picker(self.statistics_end_date))
         ttk.Label(date_filters, text="格式：YYYY-MM-DD", style="Hint.TLabel").pack(side="left")
 
+    def _build_statistics_table(self, parent: ttk.Frame) -> None:
         columns = ("order_no", "created_at", "updated_at", "material", "color", "hours", "weight", "plates", "quote", "cost", "profit", "profit_rate", "note")
         table = ttk.Frame(parent)
         table.pack(fill="both", expand=True)
@@ -98,23 +114,42 @@ class StatisticsViewMixin:
         table.rowconfigure(0, weight=1)
         table.columnconfigure(0, weight=1)
 
+    def _build_statistics_actions(self, parent: ttk.Frame) -> None:
         actions = ttk.Frame(parent)
         actions.pack(fill="x", pady=(10, 0))
         ttk.Button(actions, text="查看订单", command=self.view_selected_statistics).pack(side="left")
         ttk.Button(actions, text="编辑订单", command=self.edit_selected_statistics).pack(side="left", padx=(8, 0))
         ttk.Button(actions, text="删除选中订单", command=self.remove_selected_statistics).pack(side="left", padx=(8, 0))
         ttk.Button(actions, text="清空统计", command=self.clear_statistics).pack(side="right")
-        self.statistics_tree.bind("<Double-1>", lambda _event: self.view_selected_statistics())
-        self._refresh_statistics()
+        page_controls = ttk.Frame(actions)
+        page_controls.pack(side="right", padx=(0, 16))
+        self.statistics_prev_button = ttk.Button(
+            page_controls, text="上一页", width=6, command=lambda: self.change_statistics_page(-1)
+        )
+        self.statistics_prev_button.pack(side="left")
+        self.statistics_page_label = tk.StringVar(value="第 1/1 页")
+        ttk.Label(page_controls, textvariable=self.statistics_page_label).pack(side="left", padx=6)
+        self.statistics_next_button = ttk.Button(
+            page_controls, text="下一页", width=6, command=lambda: self.change_statistics_page(1)
+        )
+        self.statistics_next_button.pack(side="left")
 
     def add_to_statistics(self) -> None:
-        if not hasattr(self, "last_quote"):
+        if getattr(self, "last_quote", None) is None:
+            self.show_centered_alert("请先计算报价", "请先填写订单信息并点击“计算报价”，再加入统计。")
             return
         order_no = self.order_no.get().strip()
         if not order_no:
             self.show_centered_alert("缺少订单号", "请先生成或填写订单号，再加入统计。")
             return
-        editing = getattr(self, "editing_statistics_item", None)
+        editing_order_no = getattr(self, "editing_order_no", None)
+        editing = None
+        if editing_order_no is not None:
+            editing = next((item for item in self.statistics_orders if item["order_no"] == editing_order_no), None)
+            if editing is None:
+                self._set_editing_order(None)
+                self.show_centered_alert("原订单不存在", "要编辑的订单已不存在，已退出编辑模式，请重新加入统计。")
+                return
         duplicate = next((item for item in self.statistics_orders if item["order_no"] == order_no and item is not editing), None)
         if duplicate:
             self.show_centered_alert("订单号已存在", f"订单号 {order_no} 已存在，请修改订单号。")
@@ -125,16 +160,33 @@ class StatisticsViewMixin:
         item["created_at"] = editing.get("created_at", now) if editing else now
         item["updated_at"] = now
         if editing:
-            index = self.statistics_orders.index(editing)
+            index = next(index for index, candidate in enumerate(self.statistics_orders) if candidate is editing)
+            self.statistics_database.save(item, previous_order_no=editing["order_no"])
             self.statistics_orders[index] = item
-            self.statistics_database.delete(editing["order_no"])
+            action = "更新"
         else:
+            self.statistics_database.save(item)
             self.statistics_orders.append(item)
-        self.statistics_database.save(item)
-        self.quote_added_to_statistics = True
-        self.editing_statistics_item = None
+            action = "加入"
+        self._set_editing_order(None)
+        self.statistics_page = 1
         self._refresh_statistics()
-        self.statistics_notice.set(f"已成功加入统计：{order_no}")
+        self.statistics_notice.set(f"已成功{action}统计：{order_no}")
+
+    def _set_editing_order(self, order_no: str | None) -> None:
+        self.editing_order_no = order_no
+        add_button = getattr(self, "add_to_statistics_button", None)
+        if add_button is not None:
+            add_button.configure(text="更新统计" if order_no is not None else "加入统计")
+        cancel_button = getattr(self, "cancel_statistics_edit_button", None)
+        if cancel_button is not None:
+            cancel_button.configure(state="normal" if order_no is not None else "disabled")
+
+    def cancel_statistics_edit(self) -> None:
+        if getattr(self, "editing_order_no", None) is None:
+            return
+        self._set_editing_order(None)
+        self.statistics_notice.set("已取消编辑，可生成新订单号后作为新订单加入统计。")
 
     def generate_order_no(self) -> None:
         prefix = datetime.now().strftime("%Y%m%d")
@@ -153,6 +205,7 @@ class StatisticsViewMixin:
         self.statistics_end_date.set("")
         self.statistics_start_entry.configure(state="disabled")
         self.statistics_end_entry.configure(state="disabled")
+        self.statistics_page = 1
         self._refresh_statistics()
 
     def apply_statistics_filter(self) -> None:
@@ -163,6 +216,7 @@ class StatisticsViewMixin:
             except ValueError:
                 self.show_centered_alert("日期格式有误", "自定义日期请使用 YYYY-MM-DD 格式。")
                 return
+        self.statistics_page = 1
         self._refresh_statistics()
 
     def _on_statistics_date_range_changed(self, _event=None) -> None:
@@ -173,6 +227,7 @@ class StatisticsViewMixin:
         if not custom:
             self.statistics_start_date.set("")
             self.statistics_end_date.set("")
+        self.statistics_page = 1
         self._refresh_statistics()
 
     def _open_date_picker(self, target: tk.StringVar) -> None:
@@ -182,105 +237,18 @@ class StatisticsViewMixin:
             selected = datetime.strptime(target.get(), "%Y-%m-%d").date()
         except ValueError:
             selected = date.today()
+        DatePickerDialog(self, target, selected, self._on_statistics_date_chosen)
 
-        dialog = tk.Toplevel(self)
-        dialog.title("选择日期")
-        dialog.resizable(False, False)
-        dialog.transient(self)
-        dialog.grab_set()
-        dialog.bind("<Escape>", lambda _event: dialog.destroy())
-        current = [selected.year, selected.month]
-        today_value = date.today()
-        year_value = tk.StringVar(value=str(selected.year))
-        month_value = tk.StringVar(value=str(selected.month))
-
-        header = ttk.Frame(dialog, padding=(10, 10, 10, 4))
-        header.pack(fill="x")
-        ttk.Button(header, text="‹", width=3, command=lambda: change_month(-1)).pack(side="left")
-        year_combo = ttk.Combobox(header, textvariable=year_value, values=tuple(range(2000, 2101)), state="readonly", width=6)
-        year_combo.pack(side="left", padx=(8, 4))
-        ttk.Label(header, text="年").pack(side="left")
-        month_combo = ttk.Combobox(header, textvariable=month_value, values=tuple(range(1, 13)), state="readonly", width=4)
-        month_combo.pack(side="left", padx=(8, 4))
-        ttk.Label(header, text="月").pack(side="left", padx=(0, 8))
-        ttk.Button(header, text="›", width=3, command=lambda: change_month(1)).pack(side="right")
-
-        calendar_frame = ttk.Frame(dialog, padding=(10, 4, 10, 10))
-        calendar_frame.pack()
-
-        def choose(day: int) -> None:
-            target.set(date(current[0], current[1], day).isoformat())
-            dialog.destroy()
-            self._refresh_statistics()
-
-        def render() -> None:
-            for widget in calendar_frame.winfo_children():
-                widget.destroy()
-            year_value.set(str(current[0]))
-            month_value.set(str(current[1]))
-            for column, title in enumerate(("一", "二", "三", "四", "五", "六", "日")):
-                ttk.Label(calendar_frame, text=title, width=4, anchor="center").grid(row=0, column=column, pady=(0, 4))
-            for row, week in enumerate(calendar.monthcalendar(current[0], current[1]), 1):
-                for column, day in enumerate(week):
-                    if day:
-                        is_today = current[0] == today_value.year and current[1] == today_value.month and day == today_value.day
-                        button_text = f"[{day}]" if is_today else str(day)
-                        ttk.Button(calendar_frame, text=button_text, width=3, command=lambda value=day: choose(value)).grid(row=row, column=column, padx=1, pady=1)
-
-        def change_month(offset: int) -> None:
-            month = current[1] + offset
-            current[0] += (month - 1) // 12
-            current[1] = (month - 1) % 12 + 1
-            render()
-
-        def select_year_month(_event=None) -> None:
-            current[0] = int(year_value.get())
-            current[1] = int(month_value.get())
-            render()
-
-        year_combo.bind("<<ComboboxSelected>>", select_year_month)
-        month_combo.bind("<<ComboboxSelected>>", select_year_month)
-
-        footer = ttk.Frame(dialog, padding=(10, 0, 10, 10))
-        footer.pack(fill="x")
-        ttk.Label(footer, text=f"今天：{today_value.isoformat()}", style="Hint.TLabel").pack(side="left")
-        ttk.Button(
-            footer,
-            text="选择今天",
-            command=lambda: (target.set(today_value.isoformat()), dialog.destroy(), self._refresh_statistics()),
-        ).pack(side="right")
-
-        render()
-        self.center_child_window(dialog)
+    def _on_statistics_date_chosen(self) -> None:
+        self.statistics_page = 1
+        self._refresh_statistics()
 
     def _statistics_date_bounds(self) -> tuple[date | None, date | None]:
-        selection = self.statistics_date_range.get()
-        today = date.today()
-        if selection == "今天":
-            return today, today
-        if selection == "昨天":
-            yesterday = today - timedelta(days=1)
-            return yesterday, yesterday
-        if selection == "本周":
-            return today - timedelta(days=today.weekday()), today
-        if selection == "本月":
-            return today.replace(day=1), today
-        if selection == "上月":
-            current_month = today.replace(day=1)
-            last_month_end = current_month - timedelta(days=1)
-            return last_month_end.replace(day=1), last_month_end
-        if selection == "近7天":
-            return today - timedelta(days=6), today
-        if selection == "近30天":
-            return today - timedelta(days=29), today
-        if selection == "自定义":
-            try:
-                start = datetime.strptime(self.statistics_start_date.get().strip(), "%Y-%m-%d").date()
-                end = datetime.strptime(self.statistics_end_date.get().strip(), "%Y-%m-%d").date()
-            except ValueError:
-                return None, None
-            return (start, end) if start <= end else (end, start)
-        return None, None
+        return statistics_service.date_bounds(
+            self.statistics_date_range.get(),
+            self.statistics_start_date.get(),
+            self.statistics_end_date.get(),
+        )
 
     def sort_statistics(self, column: str) -> None:
         if self.statistics_sort_column == column:
@@ -288,48 +256,12 @@ class StatisticsViewMixin:
         else:
             self.statistics_sort_column = column
             self.statistics_sort_reverse = False
+        self.statistics_page = 1
         self._refresh_statistics()
 
-    def _filtered_statistics_orders(self) -> list[dict]:
-        query = self.statistics_query.get().strip().lower()
-        material = self.statistics_material_filter.get()
-        start_date, end_date = self._statistics_date_bounds()
-        items = []
-        for item in self.statistics_orders:
-            searchable = " ".join((item["order_no"], item["material"], item.get("color", ""), item.get("note", ""))).lower()
-            if query and query not in searchable:
-                continue
-            if material != "全部耗材" and item["material"] != material:
-                continue
-            if start_date and end_date:
-                try:
-                    created_date = datetime.fromisoformat(item.get("created_at", "")).date()
-                except ValueError:
-                    continue
-                if not start_date <= created_date <= end_date:
-                    continue
-            items.append(item)
-        return sorted(items, key=self._statistics_sort_value, reverse=self.statistics_sort_reverse)
-
-    def _statistics_sort_value(self, item: dict):
-        result = item["result"]
-        order = item["order"]
-        values = {
-            "order_no": item["order_no"],
-            "created_at": item.get("created_at", ""),
-            "updated_at": item.get("updated_at", ""),
-            "material": item["material"],
-            "color": item.get("color", ""),
-            "hours": order["hours"],
-            "weight": order["weight"],
-            "plates": order["plates"],
-            "quote": result.final_price,
-            "cost": result.actual_total,
-            "profit": result.profit,
-            "profit_rate": result.profit / result.final_price if result.final_price else 0.0,
-            "note": item.get("note", ""),
-        }
-        return values[self.statistics_sort_column]
+    def change_statistics_page(self, delta: int) -> None:
+        self.statistics_page = max(1, self.statistics_page + delta)
+        self._refresh_statistics()
 
     def clear_statistics(self) -> None:
         if not self.statistics_orders:
@@ -348,6 +280,7 @@ class StatisticsViewMixin:
             return
         self.statistics_orders.clear()
         self.statistics_database.clear()
+        self._set_editing_order(None)
         self._refresh_statistics()
 
     def remove_selected_statistics(self) -> None:
@@ -364,6 +297,8 @@ class StatisticsViewMixin:
             return
         self.statistics_orders[:] = [item for item in self.statistics_orders if item["order_no"] != order_no]
         self.statistics_database.delete(order_no)
+        if getattr(self, "editing_order_no", None) == order_no:
+            self._set_editing_order(None)
         self._refresh_statistics()
 
     def _selected_statistics_item(self):
@@ -439,12 +374,16 @@ class StatisticsViewMixin:
         self.order_vars["plates"].set(str(order["plates"]))
         self.order_vars["other_fee"].set(str(order["other_fee"]))
         self.additional_note.set(item.get("note", ""))
-        self.editing_statistics_item = item
+        self.is_expedited.set(bool(item.get("is_expedited", item["result"].order_type.startswith("加急"))))
         self.order_no.set(item["order_no"])
+        self._set_editing_order(item["order_no"])
         self.statistics_notice.set("")
         self._refresh_statistics()
         self.notebook.select(0)
-        self.show_centered_alert("订单已载入", f"订单 {item['order_no']} 已载入报价页面。修改后请重新计算并加入统计。")
+        self.show_centered_alert(
+            "订单已载入",
+            f"订单 {item['order_no']} 已载入报价页面。修改并重新计算后点击“更新统计”；点击“取消编辑”可退出编辑。",
+        )
 
     def _refresh_statistics(self) -> None:
         for item in self.statistics_tree.get_children():
@@ -454,26 +393,36 @@ class StatisticsViewMixin:
             if column == self.statistics_sort_column:
                 indicator = " ↑" if self.statistics_sort_reverse else " ↓"
             self.statistics_tree.heading(column, text=title + indicator)
-        total_quote = total_cost = total_profit = 0.0
-        order_profit_rates = []
-        visible_orders = self._filtered_statistics_orders()
-        for item in visible_orders:
+        visible_orders = statistics_service.filter_orders(
+            self.statistics_orders,
+            self.statistics_query.get(),
+            self.statistics_material_filter.get(),
+            *self._statistics_date_bounds(),
+        )
+        visible_orders = statistics_service.sort_orders(
+            visible_orders, self.statistics_sort_column, self.statistics_sort_reverse
+        )
+        summary = statistics_service.summarize(visible_orders)
+        page_orders, self.statistics_page, page_count = statistics_service.paginate(
+            visible_orders, self.statistics_page, statistics_service.DEFAULT_PAGE_SIZE
+        )
+        for item in page_orders:
             result = item["result"]
-            order_profit_rate = result.profit / result.final_price if result.final_price else 0.0
-            order_profit_rates.append(order_profit_rate)
+            order_profit_rate = statistics_service.profit_rate(result)
             self.statistics_tree.insert("", "end", values=(
                 item["order_no"], item.get("created_at", ""), item.get("updated_at", ""),
                 item["material"], item.get("color") or "未记录", f"{item['order']['hours']:g}", f"{item['order']['weight']:g}",
                 f"{item['order']['plates']:g}", f"{result.final_price:.2f}",
                 f"{result.actual_total:.2f}", f"{result.profit:.2f}", f"{order_profit_rate:.2%}", item.get("note", "")))
-            total_quote += result.final_price
-            total_cost += result.actual_total
-            total_profit += result.profit
-        latest = visible_orders[0]["order_no"] if visible_orders else ""
-        overall_profit_rate = total_profit / total_quote if total_quote else 0.0
-        average_profit_rate = sum(order_profit_rates) / len(order_profit_rates) if order_profit_rates else 0.0
+        latest = statistics_service.latest_order_no(visible_orders)
+        self.statistics_page_label.set(
+            f"第 {self.statistics_page}/{page_count} 页（每页 {statistics_service.DEFAULT_PAGE_SIZE} 条）"
+        )
+        self.statistics_prev_button.configure(state="normal" if self.statistics_page > 1 else "disabled")
+        self.statistics_next_button.configure(state="normal" if self.statistics_page < page_count else "disabled")
         self.statistics_summary.set(
-            f"显示：{len(visible_orders)}/{len(self.statistics_orders)} 单    总报价：{total_quote:.2f} 元    "
-            f"总成本：{total_cost:.2f} 元    总利润：{total_profit:.2f} 元    "
-            f"综合利润率：{overall_profit_rate:.2%}    平均利润率：{average_profit_rate:.2%}    最新订单：{latest}"
+            f"显示：{len(visible_orders)}/{len(self.statistics_orders)} 单    "
+            f"总报价：{summary['total_quote']:.2f} 元    总成本：{summary['total_cost']:.2f} 元    "
+            f"总利润：{summary['total_profit']:.2f} 元    综合利润率：{summary['overall_profit_rate']:.2%}    "
+            f"平均利润率：{summary['average_profit_rate']:.2%}    最新订单：{latest}"
             if visible_orders else ("没有符合条件的订单" if self.statistics_orders else "尚未加入统计订单"))

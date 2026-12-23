@@ -1,10 +1,7 @@
-﻿"""3D 打印代打计价器：每种耗材拥有独立的完整报价配置。"""
+"""3D 打印代打计价器：每种耗材拥有独立的完整报价配置。"""
 
-from dataclasses import dataclass
-import json
 from math import isfinite
 from pathlib import Path
-import re
 import sys
 import tkinter as tk
 from tkinter import ttk
@@ -13,81 +10,14 @@ from .views.details_view import DetailsViewMixin
 from .views.settings_view import SettingsViewMixin
 from .views.profile_dialogs import ProfileDialogsMixin
 from .views.statistics_view import StatisticsViewMixin
-from ..infrastructure.statistics_database import StatisticsDatabase
+from ..application.quote_service import QuoteService
 from ..infrastructure.app_settings import load_app_settings
+from ..infrastructure.profile_repository import ProfileRepository
+from ..infrastructure.statistics_database import StatisticsDatabase
 
 APP_ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
 RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", APP_ROOT))
 DATA_DIR = APP_ROOT / "data"
-CONFIG_PATH = DATA_DIR / "material_profiles.json"
-CONFIG_TEMPLATE_PATH = DATA_DIR / "material_profiles.template.jsonc"
-PROFILE_DEFAULTS = {
-    # 每种耗材都拥有一份完整配置；修改这里可调整程序首次启动时的默认值。
-    "PLA": {
-        # 机器参数：平均打印功率（kW）
-        "power": "0.25",
-        # 成本参数：真实支出，用于计算真实成本和利润
-        "cost_material": "0.05", "cost_electricity": "0.60", "cost_machine": "1.00",
-        # 计价参数：用于计算给客户的报价基础
-        "quote_material": "0.15", "quote_electricity": "1.00", "quote_machine": "1.00", "profit_rate": "0.30",
-        # 订单规则：最低计价基数、每盘服务费、加急费
-        "minimum_base": "6", "batch_fee": "2", "expedite_fee": "5",
-    },
-    "PETG": {
-        # PETG 可按较高温度、功率或折旧单独设置；字段含义与 PLA 相同。
-        "power": "0.25", "cost_material": "0.05", "cost_electricity": "0.60", "cost_machine": "1.00",
-        "quote_material": "0.15", "quote_electricity": "1.00", "quote_machine": "1.00", "profit_rate": "0.30",
-        "minimum_base": "6", "batch_fee": "2", "expedite_fee": "5",
-    },
-}
-
-@dataclass
-class QuoteResult:
-    order_type: str
-    actual_base: float
-    quote_base: float
-    expedite_fee: float
-    other_fee: float
-    batch_fee: float
-    actual_total: float
-    quote_subtotal: float
-    pricing_base: float
-    final_price: float
-    profit: float
-
-class PriceCalculator:
-    def calculate(self, order: dict[str, float], profile: dict[str, float], is_expedited: bool) -> QuoteResult:
-        if order["hours"] < 0 or order["weight"] < 0 or order["other_fee"] < 0:
-            raise ValueError("打印时长、耗材重量和其他附加费用不能为负数。")
-        if order["plates"] < 1 or not order["plates"].is_integer():
-            raise ValueError("打印盘数必须为大于等于 1 的整数。")
-        if profile["profit_rate"] < 0:
-            raise ValueError("利润率不能为负数。")
-
-        actual_base = (
-            (profile["power"] * profile["cost_electricity"] + profile["cost_machine"]) * order["hours"]
-            + profile["cost_material"] * order["weight"]
-        )
-        quote_base = (
-            (profile["power"] * profile["quote_electricity"] + profile["quote_machine"]) * order["hours"]
-            + profile["quote_material"] * order["weight"]
-        )
-
-        expedite_fee = profile["expedite_fee"] if is_expedited else 0.0
-        batch_fee = profile["batch_fee"] * order["plates"]
-        total_fees = expedite_fee + order["other_fee"] + batch_fee
-        actual_total = actual_base + total_fees
-        quote_subtotal = quote_base + total_fees
-        pricing_base = max(quote_subtotal, profile["minimum_base"])
-        final_price = pricing_base * (1 + profile["profit_rate"])
-        if quote_subtotal < profile["minimum_base"]:
-            order_type = "加急最低计价订单" if is_expedited else "最低计价订单"
-        else:
-            order_type = "加急订单" if is_expedited else "常规订单"
-        return QuoteResult(
-            order_type, actual_base, quote_base, expedite_fee, order["other_fee"], batch_fee,
-            actual_total, quote_subtotal, pricing_base, final_price, final_price - actual_total,
-        )
 
 class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, ProfileDialogsMixin, StatisticsViewMixin, tk.Tk):
     ORDER_DEFAULTS = {"hours": "", "weight": "", "plates": "1", "other_fee": "0"}
@@ -99,11 +29,21 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
         self._set_window_icon()
         self.geometry("880x700")
         self.minsize(780, 620)
-        self.calculator = PriceCalculator()
+        self.quote_service = QuoteService()
         self.statistics_database = StatisticsDatabase(DATA_DIR / "orders.db")
         self.statistics_orders = self.statistics_database.load()
         self.app_settings = load_app_settings(DATA_DIR / "app_settings.json")
-        self.quote_added_to_statistics = False
+        template_path = DATA_DIR / "material_profiles.template.jsonc"
+        if not template_path.exists():
+            # A standalone exe carries the template inside its bundle.
+            bundled_template = RESOURCE_ROOT / "data" / "material_profiles.template.jsonc"
+            if bundled_template.exists():
+                template_path = bundled_template
+        self.profile_repository = ProfileRepository(
+            DATA_DIR / "material_profiles.json", template_path
+        )
+        self.last_quote = None
+        self.editing_order_no: str | None = None
         self.profiles = self._load_profiles()
         first_material = next(iter(self.profiles))
         self.order_vars = {key: tk.StringVar(value=value) for key, value in self.ORDER_DEFAULTS.items()}
@@ -114,8 +54,9 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
         self.additional_note = tk.StringVar()
         self.order_no = tk.StringVar()
         self.statistics_notice = tk.StringVar()
-        self.profile_vars = {key: tk.StringVar() for key in PROFILE_DEFAULTS["PLA"]}
+        self.profile_vars = {key: tk.StringVar() for key in self.profile_repository.default_profiles["PLA"]}
         self._loading_profile = False
+        self._profile_save_job: str | None = None
         self.result_vars = {key: tk.StringVar(value="—") for key in (
             "order_type", "order_info", "actual_base", "quote_base", "expedite_fee", "other_fee",
             "batch_fee", "actual_total", "quote_subtotal", "pricing_base", "final_price", "profit", "steps",
@@ -126,12 +67,63 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
         for variable in self.profile_vars.values():
             variable.trace_add("write", self._save_profile)
         self.edit_material.trace_add("write", self._load_profile)
+        for variable in (
+            *self.order_vars.values(), self.order_material, self.order_color,
+            self.is_expedited, self.additional_note,
+        ):
+            variable.trace_add("write", self._invalidate_quote)
         self._load_profile()
-        self._persist_profiles()
+        initialization_error = None
+        if getattr(self, "_profiles_need_initialization", False) and not self._persist_profiles():
+            initialization_error = getattr(self, "_profile_save_error", None)
         self.bind("<Return>", lambda _event: self.calculate())
+        self.protocol("WM_DELETE_WINDOW", self._close_app)
         self._center_on_screen()
         self.deiconify()
         self.entry_hours.focus_set()
+        self._report_startup_problems(initialization_error)
+
+    def _close_app(self) -> None:
+        self._flush_pending_profile_save()
+        self.destroy()
+
+    def destroy(self) -> None:
+        self._cancel_pending_profile_save()
+        super().destroy()
+
+    def _report_startup_problems(self, initialization_error: str | None) -> None:
+        problems: list[tuple[str, str]] = []
+        load_error = getattr(self, "_profile_load_error", None)
+        if load_error:
+            message = (
+                f"无法读取本机耗材配置：{load_error}\n"
+                "本次已临时使用模板配置，原文件未被覆盖。\n"
+                "请检查 data/material_profiles.json 后重新启动。"
+            )
+            problems.append(("耗材配置读取失败", message))
+        elif initialization_error:
+            message = f"无法创建默认耗材配置：{initialization_error}"
+            problems.append(("保存耗材配置失败", message))
+        load_errors = getattr(self.statistics_database, "load_errors", [])
+        if load_errors:
+            preview = "\n".join(load_errors[:3])
+            if len(load_errors) > 3:
+                preview += f"\n……另有 {len(load_errors) - 3} 条"
+            problems.append((
+                "历史订单读取失败",
+                f"有 {len(load_errors)} 条历史订单无法读取，已跳过这些记录，数据库内容未被删除。\n"
+                f"{preview}\n请检查 data/orders.db。",
+            ))
+        if not problems:
+            return
+        if len(problems) == 1:
+            title, message = problems[0]
+        else:
+            title = "启动提示"
+            message = "\n\n".join(
+                f"【{problem_title}】\n{problem_message}" for problem_title, problem_message in problems
+            )
+        self.after_idle(lambda: self.show_centered_alert(title, message))
 
     def _set_window_icon(self) -> None:
         png_path = RESOURCE_ROOT / "assets" / "app_icon_final.png"
@@ -270,7 +262,10 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
             text = text.strip()
             if not text:
                 raise ValueError(empty_message)
-            number = float(text)
+            try:
+                number = float(text)
+            except ValueError as error:
+                raise ValueError(f"“{text}”不是有效数字。") from error
             if not isfinite(number):
                 raise ValueError("请输入有限的数字，不能使用 NaN 或无穷大。")
             numbers[key] = number
@@ -278,4 +273,3 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
 
 if __name__ == "__main__":
     PriceCalculatorApp().mainloop()
-

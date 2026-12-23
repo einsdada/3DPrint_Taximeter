@@ -4,7 +4,7 @@ data/material_profiles.json
 data/orders.db
 
 # 打包输出的免安装运行目录（含 exe 与本机数据副本）
-/3DPrint_Taximeter_Calculator/
+/3DPrintTaximeterAPP/
 
 # Python 缓存
 __pycache__/

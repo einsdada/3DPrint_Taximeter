@@ -1,38 +1,37 @@
-﻿"""3D 打印代打计价器：每种耗材拥有独立的完整报价配置。"""
+"""3D 打印代打计价器：每种耗材拥有独立的完整报价配置。"""
 
 from dataclasses import dataclass
-import json
 from math import isfinite
-from pathlib import Path
-import re
-import sys
-import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
 
 
-APP_ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
-DATA_DIR = APP_ROOT / "data"
-CONFIG_PATH = DATA_DIR / "material_profiles.json"
-CONFIG_TEMPLATE_PATH = DATA_DIR / "material_profiles.template.jsonc"
-PROFILE_DEFAULTS = {
-    # 每种耗材都拥有一份完整配置；修改这里可调整程序首次启动时的默认值。
-    "PLA": {
-        # 机器参数：平均打印功率（kW）
-        "power": "0.25",
-        # 成本参数：真实支出，用于计算真实成本和利润
-        "cost_material": "0.05", "cost_electricity": "0.60", "cost_machine": "1.00",
-        # 计价参数：用于计算给客户的报价基础
-        "quote_material": "0.15", "quote_electricity": "1.00", "quote_machine": "1.00", "profit_rate": "0.30",
-        # 订单规则：最低计价基数、每盘服务费、加急费
-        "minimum_base": "6", "batch_fee": "2", "expedite_fee": "5",
-    },
-    "PETG": {
-        # PETG 可按较高温度、功率或折旧单独设置；字段含义与 PLA 相同。
-        "power": "0.25", "cost_material": "0.05", "cost_electricity": "0.60", "cost_machine": "1.00",
-        "quote_material": "0.15", "quote_electricity": "1.00", "quote_machine": "1.00", "profit_rate": "0.30",
-        "minimum_base": "6", "batch_fee": "2", "expedite_fee": "5",
-    },
+PROFILE_FIELD_LABELS = {
+    "power": "平均功率（kW）",
+    "cost_material": "耗材成本（元 / g）",
+    "cost_electricity": "实际电价（元 / 度）",
+    "cost_machine": "机器折旧（元 / h）",
+    "quote_material": "耗材计价（元 / g）",
+    "quote_electricity": "电价计价（元 / 度）",
+    "quote_machine": "折旧计价（元 / h）",
+    "profit_rate": "附加利润率",
+    "minimum_base": "最低计价基数（元）",
+    "batch_fee": "每盘服务费（元）",
+    "expedite_fee": "加急费（元）",
 }
+
+
+def validate_profile(profile: dict[str, float]) -> None:
+    for key, label in PROFILE_FIELD_LABELS.items():
+        if key not in profile:
+            raise ValueError(f"缺少耗材参数：{label}。")
+        value = profile[key]
+        try:
+            valid_number = isfinite(value)
+        except TypeError:
+            valid_number = False
+        if not valid_number:
+            raise ValueError(f"{label}必须是有限数字。")
+        if value < 0:
+            raise ValueError(f"{label}不能为负数。")
 
 
 @dataclass
@@ -52,12 +51,13 @@ class QuoteResult:
 
 class PriceCalculator:
     def calculate(self, order: dict[str, float], profile: dict[str, float], is_expedited: bool) -> QuoteResult:
+        if not all(isfinite(order[key]) for key in ("hours", "weight", "other_fee", "plates")):
+            raise ValueError("打印时长、耗材重量、其他附加费用和打印盘数必须是有限数字。")
         if order["hours"] < 0 or order["weight"] < 0 or order["other_fee"] < 0:
             raise ValueError("打印时长、耗材重量和其他附加费用不能为负数。")
-        if order["plates"] < 1 or not order["plates"].is_integer():
+        if order["plates"] < 1 or not float(order["plates"]).is_integer():
             raise ValueError("打印盘数必须为大于等于 1 的整数。")
-        if profile["profit_rate"] < 0:
-            raise ValueError("利润率不能为负数。")
+        validate_profile(profile)
 
         actual_base = (
             (profile["power"] * profile["cost_electricity"] + profile["cost_machine"]) * order["hours"]
@@ -83,5 +83,3 @@ class PriceCalculator:
             order_type, actual_base, quote_base, expedite_fee, order["other_fee"], batch_fee,
             actual_total, quote_subtotal, pricing_base, final_price, final_price - actual_total,
         )
-
-

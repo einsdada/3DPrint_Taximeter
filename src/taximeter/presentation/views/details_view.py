@@ -1,8 +1,4 @@
-import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
-import json
-import re
-from pathlib import Path
+from tkinter import ttk
 
 
 class DetailsViewMixin:

@@ -1,12 +1,13 @@
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
-import json
-import re
-from pathlib import Path
+from tkinter import ttk
 
 
 class SettingsViewMixin:
     def _build_settings_tab(self, parent: ttk.Frame) -> None:
+        self.profile_validation_notice = tk.StringVar()
+        ttk.Label(
+            parent, textvariable=self.profile_validation_notice, foreground="#b91c1c", wraplength=760
+        ).pack(anchor="w", pady=(0, 6))
         selector = ttk.Frame(parent)
         selector.pack(fill="x", pady=(0, 10))
         ttk.Label(selector, text="当前编辑的耗材配置：").pack(side="left")

@@ -51,6 +51,6 @@ if (Get-Command ie4uinit.exe -ErrorAction SilentlyContinue) {
 
 Write-Host ""
 Write-Host "打包完成：" -ForegroundColor Green
-Write-Host (Join-Path $projectRoot "3DPrint_Taximeter_Calculator") -ForegroundColor Green
+Write-Host (Join-Path $projectRoot "3DPrintTaximeterAPP") -ForegroundColor Green
 exit 0
 

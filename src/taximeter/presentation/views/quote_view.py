@@ -1,8 +1,5 @@
 import tkinter as tk
 from tkinter import ttk
-import json
-import re
-from pathlib import Path
 from datetime import datetime
 
 
@@ -80,10 +77,21 @@ class QuoteViewMixin:
         ttk.Label(order_bar, text="订单号").pack(side="left")
         ttk.Entry(order_bar, textvariable=self.order_no, width=18).pack(side="left", padx=(6, 8))
         ttk.Button(order_bar, text="生成订单号", command=self.generate_order_no, style="Action.TButton").pack(side="left")
-        ttk.Button(order_bar, text="加入统计", command=self.add_to_statistics, style="Action.TButton").pack(side="right")
+        self.add_to_statistics_button = ttk.Button(order_bar, text="加入统计", command=self.add_to_statistics, style="Action.TButton")
+        self.add_to_statistics_button.pack(side="right")
+        self.cancel_statistics_edit_button = ttk.Button(
+            order_bar, text="取消编辑", command=self.cancel_statistics_edit, state="disabled"
+        )
+        self.cancel_statistics_edit_button.pack(side="right", padx=(0, 8))
         ttk.Label(order_bar, textvariable=self.statistics_notice, foreground="#15803d").pack(side="right", padx=(0, 12))
 
     def calculate(self) -> None:
+        if getattr(self, "_profile_input_error", None):
+            self.show_centered_alert(
+                "耗材参数无效",
+                f"{self._profile_input_error}\n请先在“参数设置”中修正后再计算。",
+            )
+            return
         self.statistics_notice.set("")
         color = self.order_color.get().strip()
         if not color:
@@ -92,8 +100,9 @@ class QuoteViewMixin:
         try:
             order = self._numbers({key: var.get() for key, var in self.order_vars.items()}, "请填写完整的订单信息。")
             profile = self._numbers(self.profiles[self.order_material.get()], "请填写完整的耗材参数。")
-            result = self.calculator.calculate(order, profile, self.is_expedited.get())
+            result = self.quote_service.quote(order, profile, self.is_expedited.get())
         except ValueError as error:
+            self.last_quote = None
             self.show_centered_alert("输入有误", str(error))
             return
 
@@ -104,8 +113,8 @@ class QuoteViewMixin:
             "color": color,
             "note": self.additional_note.get().strip(),
             "result": result,
+            "is_expedited": self.is_expedited.get(),
         }
-        self.quote_added_to_statistics = False
 
         money = lambda value: f"{value:.2f} 元"
         self.result_vars["order_type"].set(result.order_type)
@@ -142,8 +151,17 @@ class QuoteViewMixin:
                            ("profit", result.profit)):
             self.result_vars[key].set(money(value))
 
+    def _invalidate_quote(self, *_: object) -> None:
+        if getattr(self, "last_quote", None) is None:
+            return
+        self.last_quote = None
+        for variable in self.result_vars.values():
+            variable.set("—")
+        self.statistics_notice.set("订单信息已修改，请重新计算报价。")
+
     def clear_order(self) -> None:
         self.statistics_notice.set("")
+        self.last_quote = None
         self.order_vars["hours"].set("")
         self.order_vars["weight"].set("")
         self.order_vars["plates"].set("1")
@@ -154,4 +172,6 @@ class QuoteViewMixin:
         self.additional_note.set("")
         for variable in self.result_vars.values():
             variable.set("—")
+        if self.editing_order_no is not None:
+            self._set_editing_order(None)
         self.entry_hours.focus_set()

@@ -11,11 +11,11 @@
     // 面向客户的耗材计价单价，单位：元 / g。
     "quote_material": "0.15",
     // 面向客户的电价计价标准，单位：元 / 度（kWh）。
-    "quote_electricity": "1.00",
+    "quote_electricity": "0.60",
     // 面向客户的机器计价标准，单位：元 / h。
     "quote_machine": "1.00",
-    // 利润率；0.30 代表在计价基数上加 30% 利润。
-    "profit_rate": "0.30",
+    // 利润率；0 表示不加价，0.30 代表在计价基数上加 30% 利润。
+    "profit_rate": "0",
     // 加利润率前的最低计价基数，单位：元。
     "minimum_base": "5",
     // 每增加一个打印盘收取的服务费，单位：元 / 盘。
@@ -35,11 +35,11 @@
     // PETG 的对外耗材计价单价，单位：元 / g。
     "quote_material": "0.15",
     // PETG 的对外电价计价标准，单位：元 / 度（kWh）。
-    "quote_electricity": "1.00",
+    "quote_electricity": "0.60",
     // PETG 的对外机器计价标准，单位：元 / h。
     "quote_machine": "1.00",
-    // PETG 的利润率；0.30 代表 30%。
-    "profit_rate": "0.30",
+    // PETG 的利润率；0 表示不加价，0.30 代表 30%。
+    "profit_rate": "0",
     // PETG 订单加利润率前的最低计价基数，单位：元。
     "minimum_base": "5",
     // PETG 每个打印盘的服务费，单位：元 / 盘。

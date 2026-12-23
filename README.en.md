@@ -1,24 +1,42 @@
 # 3D Print Taximeter
 
-A Python/Tkinter pricing tool for 3D-printing services. Each material profile, including PLA and PETG, keeps its own machine, cost, pricing, and order-rule settings.
+A Python/Tkinter pricing and order-accounting tool for 3D-printing services. Each material profile, including PLA, PETG, and custom materials, keeps its own machine, cost, pricing, and order-rule settings. Orders are stored locally in SQLite.
 
 ## Features
 
-- Create quotes from print time, material weight, plate count, material, rush status, and extra fees.
-- Maintain independent full configurations for each material.
-- Display a customer-ready price preview.
-- Review the full calculation process, costs, fees, quote subtotal, and estimated profit internally.
+- Calculate quotes from print time, material weight, plate count, material, rush status, and extra fees.
+- Validate that material parameters are finite and non-negative.
+- Display a customer-ready price preview and an internal cost/profit breakdown.
+- Filter, sort, and summarize saved orders with pagination (100 rows per page) and explicit editing and cancellation states.
+- Keep material profiles and order history across restarts.
 
 ## Run
 
-Install Python 3, then run:
+Requires Python 3.10+ with Tkinter. From the project root:
 
 ```bash
-python 3d_print_taximeter.py
+python src/main.py
 ```
 
-Configure a material in **Parameters**, select it in **Order Quote**, and calculate the order. The **Internal Calculation Details** tab shows the formula inputs and results.
+No third-party packages are needed; PyInstaller is only required to build the Windows executable.
 
-## Main file
+## Test
 
-- `3d_print_taximeter.py`
+```bash
+python -m unittest discover -s tests -v
+```
+
+Tests use hidden Tk windows and temporary data files, so the local data directory is not modified.
+
+## Project layout
+
+- `src/main.py` — entry point
+- `src/taximeter/domain/pricing.py` — pricing model, validation, and calculator
+- `src/taximeter/application/` — quote and statistics services
+- `src/taximeter/infrastructure/` — material-profile repository, configuration, and SQLite storage
+- `src/taximeter/presentation/` — Tkinter window and views
+- `data/material_profiles.template.jsonc` — single source of default material profiles
+- `tests/` — regression tests
+- `packaging/` — Windows executable build scripts
+
+See [README.md](README.md) for the full Chinese documentation and calculation formulas.
