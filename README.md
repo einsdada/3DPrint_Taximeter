@@ -92,6 +92,12 @@ python -m unittest discover -s tests -v
 
 测试会在临时目录中创建隐藏的 Tk 窗口和数据库，不会修改 `data/` 下的本机配置或订单。覆盖范围包括计价与参数校验、耗材配置读写与容错、报价及编辑状态、统计筛选排序与分页、SQLite 历史记录兼容和打包路径。
 
+## 版本号
+
+app 版本定义在 `src/taximeter/__init__.py` 的 `__version__` 中，窗口标题会显示为 `3D 打印代打计价器 V2026.12`。
+
+发布新版本时，请同步修改 `__version__`，并创建对应的 Git tag 和 GitHub Release（例如 `APP-V2026.12`）。Git tag 不会自动改变程序内显示的版本号。
+
 ## 打包 Windows exe
 
 安装 PyInstaller：

@@ -10,6 +10,7 @@ from .views.details_view import DetailsViewMixin
 from .views.settings_view import SettingsViewMixin
 from .views.profile_dialogs import ProfileDialogsMixin
 from .views.statistics_view import StatisticsViewMixin
+from .. import __version__
 from ..application.quote_service import QuoteService
 from ..infrastructure.app_settings import load_app_settings
 from ..infrastructure.profile_repository import ProfileRepository
@@ -25,7 +26,7 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
     def __init__(self) -> None:
         super().__init__()
         self.withdraw()
-        self.title("3D 打印代打计价器")
+        self.title(f"3D 打印代打计价器 V{__version__}")
         self._set_window_icon()
         self.geometry("880x700")
         self.minsize(780, 620)

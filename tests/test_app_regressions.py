@@ -21,6 +21,7 @@ if str(SRC) not in sys.path:
 from taximeter.infrastructure import profile_repository
 from taximeter.infrastructure.profile_repository import load_template_defaults
 from taximeter.application import statistics_service
+from taximeter import __version__
 from taximeter.presentation import main_window
 from taximeter.presentation.views.date_picker_dialog import DatePickerDialog
 
@@ -115,6 +116,11 @@ class QuoteInvalidationTests(HiddenAppTestCase):
             self.assertIsNone(self.app.last_quote)
         finally:
             self.app.profile_vars["quote_material"].set("0.15")
+
+
+class VersionDisplayTests(HiddenAppTestCase):
+    def test_window_title_shows_the_app_version(self) -> None:
+        self.assertEqual(self.app.title(), f"3D 打印代打计价器 V{__version__}")
 
 
 class MaterialOptionTests(HiddenAppTestCase):
