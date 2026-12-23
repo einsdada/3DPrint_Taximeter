@@ -1,0 +1,15 @@
+# 本机用户配置：由模板初始化，不提交个人参数修改。
+material_profiles.json
+data/material_profiles.json
+data/orders.db
+
+# 打包输出的免安装运行目录（含 exe 与本机数据副本）
+/3DPrint_Taximeter_Calculator/
+
+# Python 缓存
+__pycache__/
+
+# PyInstaller 构建产物
+build/
+dist/
+*.spec
