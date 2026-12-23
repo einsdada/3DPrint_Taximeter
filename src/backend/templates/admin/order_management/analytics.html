@@ -1,0 +1,112 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/order_management.css' %}?v=20260817-22">
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} app-order_management model-orderanalytics change-list{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<main class="order-analytics-page">
+  <header class="analytics-header">
+    <div><small>经营数据</small><h1>经营统计</h1><p>仅统计所选日期内已完成且未在回收站的订单。</p>{% if can_export %}<a href="{% url 'admin:order_management_orderanalytics_export' %}">导出全部经营数据</a>{% endif %}</div>
+    <form method="get" class="analytics-filter">
+      <label>开始日期<input type="date" name="start" value="{{ start_date|date:'Y-m-d' }}"></label>
+      <label>结束日期<input type="date" name="end" value="{{ end_date|date:'Y-m-d' }}"></label>
+      <button type="submit">查询</button>
+    </form>
+  </header>
+
+  <nav class="analytics-periods" aria-label="快捷日期">
+    <span>{{ start_date|date:"Y-m-d" }} 至 {{ end_date|date:"Y-m-d" }}</span>
+    <div class="analytics-period-actions">
+      <a class="{% if active_period == 'today' %}is-active{% endif %}" href="?start={{ today|date:'Y-m-d' }}&end={{ today|date:'Y-m-d' }}">今天</a>
+      <a class="{% if active_period == 'week' %}is-active{% endif %}" href="?start={{ week_start|date:'Y-m-d' }}&end={{ today|date:'Y-m-d' }}">本周</a>
+      <a class="{% if active_period == 'month' %}is-active{% endif %}" href="?start={{ month_start|date:'Y-m-d' }}&end={{ today|date:'Y-m-d' }}">本月</a>
+      <a class="{% if active_period == 'year' %}is-active{% endif %}" href="?start={{ year_start|date:'Y-m-d' }}&end={{ today|date:'Y-m-d' }}">本年</a>
+      <form method="get" class="analytics-days-filter {% if active_period == 'days' %}is-active{% endif %}">
+        <select name="days" aria-label="最近天数" onchange="this.form.submit()">
+          <option value="3" {% if selected_days == 3 %}selected{% endif %}>近3天</option>
+          <option value="5" {% if selected_days == 5 %}selected{% endif %}>近5天</option>
+          <option value="7" {% if selected_days == 7 %}selected{% endif %}>近7天</option>
+          <option value="15" {% if selected_days == 15 %}selected{% endif %}>近15天</option>
+          <option value="30" {% if selected_days == 30 %}selected{% endif %}>近30天</option>
+        </select>
+      </form>
+    </div>
+  </nav>
+
+  <section class="analytics-kpis" aria-label="经营指标">
+    <article class="revenue"><small>结算收入</small><strong>¥ {{ totals.revenue|floatformat:2 }}</strong><span>{{ order_count }} 笔已完成订单</span></article>
+    <article class="cost"><small>真实成本</small><strong>¥ {{ totals.actual_cost|floatformat:2 }}</strong><span>实际材料、电力与折旧</span></article>
+    <article class="guaranteed"><small>保底利润</small><strong>¥ {{ totals.guaranteed_profit|floatformat:2 }}</strong><span>最终报价减报价小计</span></article>
+    <article class="maximum"><small>最大可能利润</small><strong>¥ {{ totals.maximum_profit|floatformat:2 }}</strong><span>最终报价减真实成本</span></article>
+  </section>
+
+  <div class="analytics-definition">
+    <b>统计口径</b><span>保底利润反映计价规则直接产生的利润；最大可能利润反映收入扣除真实基础成本后的利润上限。</span>
+  </div>
+
+  <section class="analytics-panel trend-panel">
+      <header><div><small>收入趋势</small><h2>{{ trend_title }}</h2></div><strong>¥ {{ totals.revenue|floatformat:2 }}</strong></header>
+      {% if trend_rows %}
+        <div class="analytics-chart">
+          {% for row in trend_rows %}
+            <div title="{{ row.label }}：¥ {{ row.revenue|floatformat:2 }}">
+              <span><i style="height: {{ row.percent }}%"></i></span>
+              <small>{{ row.label }}</small>
+              <b>¥{{ row.revenue|floatformat:0 }}</b>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}<p class="analytics-empty">所选区间暂无结算数据。</p>{% endif %}
+  </section>
+
+  <div class="analytics-contributions">
+    <section class="analytics-panel material-panel">
+      <header><div><small>耗材贡献</small><h2>按耗材汇总</h2></div></header>
+      {% if material_rows %}
+        <div class="material-settlement-head"><span>耗材</span><span>订单</span><span>收入</span><span>最大利润</span></div>
+        {% for row in material_rows %}
+          <div class="material-settlement-row"><b>{{ row.name }}</b><span>{{ row.count }}</span><span>¥ {{ row.revenue|floatformat:2 }}</span><strong>¥ {{ row.maximum_profit|floatformat:2 }}</strong></div>
+        {% endfor %}
+      {% else %}<p class="analytics-empty">暂无耗材统计。</p>{% endif %}
+    </section>
+
+    <section class="analytics-panel color-panel">
+      <header><div><small>颜色贡献</small><h2>按颜色汇总</h2></div></header>
+      {% if color_rows %}
+        <div class="material-settlement-head"><span>颜色</span><span>订单</span><span>收入</span><span>最大利润</span></div>
+        {% for row in color_rows %}
+          <div class="material-settlement-row"><b>{{ row.name }}</b><span>{{ row.count }}</span><span>¥ {{ row.revenue|floatformat:2 }}</span><strong>¥ {{ row.maximum_profit|floatformat:2 }}</strong></div>
+        {% endfor %}
+      {% else %}<p class="analytics-empty">暂无颜色统计。</p>{% endif %}
+    </section>
+  </div>
+
+  <section class="analytics-panel settlement-panel">
+    <header><div><small>结算明细</small><h2>已完成订单</h2></div><span>最近显示 {{ settlement_rows|length }} 笔</span></header>
+    {% if settlement_rows %}
+      <div class="settlement-table-head"><span>完成时间</span><span>订单</span><span>耗材</span><span>收入</span><span>真实成本</span><span>保底利润</span><span>最大利润</span></div>
+      {% for row in settlement_rows %}
+        <a class="settlement-table-row" href="{% url 'admin:order_management_managedorder_change' row.order.pk %}" onclick="return openAnalyticsTab(event, this.getAttribute('href'), '订单 {{ row.order.order_number }}')">
+          <time>{{ row.completed_at|date:"m-d H:i" }}</time><b>{{ row.order.order_number }}</b><span>{{ row.order.material }}</span><span>¥ {{ row.revenue|floatformat:2 }}</span><span>¥ {{ row.actual_cost|floatformat:2 }}</span><span>¥ {{ row.guaranteed_profit|floatformat:2 }}</span><strong>¥ {{ row.maximum_profit|floatformat:2 }}</strong>
+        </a>
+      {% endfor %}
+    {% else %}<p class="analytics-empty">所选区间没有可结算的已完成订单。</p>{% endif %}
+  </section>
+</main>
+<script>
+  function openAnalyticsTab(event, url, name) {
+    if (window.parent && window.parent !== window && window.parent.app && window.parent.app.openTab) {
+      event.preventDefault();
+      window.parent.app.openTab({url: url, icon: 'fas fa-chart-line', name: name, breadcrumbs: []});
+      return false;
+    }
+    return true;
+  }
+</script>
+{% endblock %}

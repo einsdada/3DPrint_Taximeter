@@ -1,0 +1,247 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<style>
+  .calculator-page {
+    width: min(980px, calc(100% - 24px));
+    margin: 0 auto;
+  }
+
+  .calculator-card {
+    padding: clamp(20px, 3vw, 32px);
+    border: 1px solid #e1e7e3;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 8px 28px rgba(28, 53, 39, .07);
+  }
+
+  .calculator-heading {
+    margin-bottom: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #edf1ee;
+  }
+
+  .calculator-heading h2 {
+    margin: 0 0 6px;
+    color: #26382e;
+    font-size: 20px;
+  }
+
+  .calculator-heading p {
+    margin: 0;
+    color: #7c8981;
+    font-size: 13px;
+  }
+
+  .calc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px 24px;
+  }
+
+  .calc-field {
+    min-width: 0;
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    color: #425249;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .calc-field input,
+  .calc-field select,
+  .calc-field textarea {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0;
+    padding: 11px 13px;
+    border: 1px solid #d4ddd7;
+    border-radius: 7px;
+    background: #fbfcfb;
+    color: #24352c;
+    font-size: 14px;
+    transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+  }
+
+  .calc-field input,
+  .calc-field select {
+    min-height: 44px;
+  }
+
+  .calc-field select {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+
+  .calc-field .select2-container,
+  .calc-field .select2-selection,
+  .calc-field .el-select {
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .calc-field input:focus,
+  .calc-field select:focus,
+  .calc-field textarea:focus {
+    border-color: #49a477;
+    background: #fff;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(73, 164, 119, .14);
+  }
+
+  .calc-field textarea {
+    min-height: 96px;
+    resize: vertical;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  .calc-actions {
+    margin-top: 4px;
+    padding-top: 22px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-top: 1px solid #edf1ee;
+  }
+
+  .calc-action {
+    box-sizing: border-box !important;
+    min-width: 150px;
+    min-height: 44px;
+    padding: 0 20px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    text-decoration: none !important;
+    transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+  }
+
+  .calc-action:hover {
+    transform: translateY(-1px);
+  }
+
+  .calc-action-primary {
+    background: #198754 !important;
+    color: #fff !important;
+    box-shadow: 0 5px 14px rgba(25, 135, 84, .2);
+  }
+
+  .calc-action-primary:hover {
+    background: #147347 !important;
+    box-shadow: 0 7px 18px rgba(25, 135, 84, .27);
+  }
+
+  .calc-action-secondary {
+    border-color: #cbd8d0 !important;
+    background: #f7faf8 !important;
+    color: #385346 !important;
+  }
+
+  .calc-action-secondary:hover {
+    border-color: #94b6a2 !important;
+    background: #eef5f1 !important;
+    color: #176b48 !important;
+  }
+
+  .calc-result {
+    margin-top: 20px;
+    padding: 24px 26px;
+    border: 1px solid #d7e8de;
+    border-left: 4px solid #18a058;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(28, 53, 39, .05);
+  }
+
+  .calc-result h3 { margin-top: 0; }
+  .calc-result strong { color: #168653; font-size: 30px; }
+
+  @media (max-width: 600px) {
+    .calculator-card { padding: 18px; }
+    .calc-actions { display: grid; }
+    .calc-actions > .calc-action { width: auto !important; min-width: 0; }
+  }
+</style>
+
+<div class="calculator-page">
+  <form method="post" class="calculator-card">
+    {% csrf_token %}
+    <div class="calculator-heading">
+      <h2>打印参数</h2>
+      <p>选择耗材并填写打印参数，系统将使用当前生效的后端计价规则计算报价。</p>
+    </div>
+
+    <div class="calc-grid">
+      <label class="calc-field">耗材类型
+        <select name="material" id="material-select" required>
+          {% for item in materials %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="calc-field">耗材颜色
+        <select name="color" id="color-select" required>
+          {% for item in materials %}
+            {% for stock in item.color_inventories.all %}
+              {% if stock.is_active %}<option data-material="{{ item.id }}" value="{{ stock.color }}">{{ stock.color }}（{{ stock.spool_count }}盘，剩余 {{ stock.stock_grams }} / {{ stock.total_capacity_grams }}g）</option>{% endif %}
+            {% endfor %}
+          {% endfor %}
+        </select>
+      </label>
+      <label class="calc-field">打印时间（小时）
+        <input name="hours" type="number" min="0.01" step="0.01" value="6" required>
+      </label>
+      <label class="calc-field">耗材用量（克）
+        <input name="grams" type="number" min="0.01" step="0.01" value="120" required>
+      </label>
+      <label class="calc-field">打印盘数
+        <input name="spools" type="number" min="1" value="1" required>
+      </label>
+      <label class="calc-field wide">备注
+        <textarea name="notes" rows="3" placeholder="可填写交付时间、表面质量、支撑或装配要求"></textarea>
+      </label>
+      <div class="calc-actions wide">
+        <button class="calc-action calc-action-primary" type="submit">计算报价</button>
+        <a class="calc-action calc-action-secondary" href="/">打开访客计价页面</a>
+      </div>
+    </div>
+  </form>
+
+  {% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+  {% if result %}
+    <section class="calc-result">
+      <h3>报价单</h3>
+      <p>{{ result.material }} · {{ result.color }} · {{ result.hours }}小时 · {{ result.grams }}克 · {{ result.spools }}盘</p>
+      <strong>¥ {{ result.total }}</strong>
+      <p>{{ result.notes|default:"无备注" }}</p>
+    </section>
+  {% endif %}
+</div>
+
+<script>
+  const materialSelect = document.getElementById('material-select')
+  const colorSelect = document.getElementById('color-select')
+
+  function syncColors() {
+    let firstVisible = null
+    ;[...colorSelect.options].forEach((option) => {
+      option.hidden = option.dataset.material !== materialSelect.value
+      if (!option.hidden && !firstVisible) firstVisible = option
+    })
+    if (colorSelect.selectedOptions[0]?.hidden && firstVisible) firstVisible.selected = true
+  }
+
+  materialSelect.addEventListener('change', syncColors)
+  syncColors()
+</script>
+{% endblock %}

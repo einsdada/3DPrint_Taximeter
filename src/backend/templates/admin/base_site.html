@@ -1,0 +1,28 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/layout.css' %}?v=20260817-4">
+  <link rel="stylesheet" href="{% static 'admin/admin-footer.css' %}">
+{% endblock %}
+
+{% block branding %}
+<h1 id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:_('Django administration') }}</a></h1>
+{% endblock %}
+
+{% block messages %}
+<link rel="stylesheet" href="{% static 'admin/simpleui-x/theme/visitor.css' %}">
+{{ block.super }}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
+
+{% block footer %}
+{{ block.super }}
+<footer class="web-admin-footer">
+  3D Print Taximeter · <span class="web-admin-version">{{ web_version }}</span>
+</footer>
+{% endblock %}

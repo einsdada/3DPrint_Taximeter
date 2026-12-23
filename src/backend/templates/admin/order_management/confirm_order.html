@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/order_management.css' %}?v=20260817-22">
+{% endblock %}
+
+{% block content_title %}{% endblock %}
+{% block content %}
+<main class="order-confirm-page">
+  <section class="order-confirm-card">
+    <span class="order-confirm-icon">✓</span>
+    <small>ORDER CONFIRMATION</small>
+    <h1>{{ transition.heading }}</h1>
+    <p>{{ transition.description }}</p>
+    <dl>
+      <div><dt>订单号</dt><dd>{{ order.order_number }}</dd></div>
+      <div><dt>材料</dt><dd>{{ order.material }} · {{ order.color }}</dd></div>
+      <div><dt>打印时长</dt><dd>{{ duration }}</dd></div>
+      <div><dt>报价金额</dt><dd>¥ {{ order.estimated_price }}</dd></div>
+    </dl>
+    <form method="post">
+      {% csrf_token %}
+      <a href="{% url 'admin:order_management_managedorder_changelist' %}">返回订单列表</a>
+      <button type="submit">{{ transition.button }}</button>
+    </form>
+  </section>
+</main>
+{% endblock %}

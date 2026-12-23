@@ -1,0 +1,28 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+  <section class="order-workbench-header" aria-label="订单列表概览">
+    <div class="order-workbench-copy">
+      <small>订单处理中心</small>
+      <h1>订单列表</h1>
+      <p>统一处理订单确认、生产安排、打印进度与完成归档，共 {{ order_summary.total }} 笔有效订单。</p>
+    </div>
+    <div class="order-summary-grid">
+      <a class="{% if active_order_status == 'pending' %}is-active{% endif %}" href="?status__exact=pending" aria-label="查看待确认订单">
+        <article><i class="summary-icon pending">1</i><p><small>待确认</small><strong>{{ order_summary.pending }}</strong></p></article>
+      </a>
+      <a class="{% if active_order_status == 'confirmed' %}is-active{% endif %}" href="?status__exact=confirmed" aria-label="查看待打印订单">
+        <article><i class="summary-icon">2</i><p><small>待打印</small><strong>{{ order_summary.confirmed }}</strong></p></article>
+      </a>
+      <a class="{% if active_order_status == 'printing' %}is-active{% endif %}" href="?status__exact=printing" aria-label="查看打印中订单">
+        <article><i class="summary-icon printing">3</i><p><small>打印中</small><strong>{{ order_summary.printing }}</strong></p></article>
+      </a>
+      <a class="{% if active_order_status == 'completed' %}is-active{% endif %}" href="?status__exact=completed" aria-label="查看已完成订单">
+        <article><i class="summary-icon completed">4</i><p><small>已完成</small><strong>{{ order_summary.completed }}</strong></p></article>
+      </a>
+    </div>
+  </section>
+  {{ block.super }}
+{% endblock %}

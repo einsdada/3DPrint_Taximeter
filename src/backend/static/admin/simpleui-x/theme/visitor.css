@@ -1,0 +1,181 @@
+/* Keep Django Simple UI visually aligned with the visitor quote page. */
+:root {
+  --admin-green: #176b48;
+  --admin-green-dark: #105638;
+  --admin-green-soft: #eaf3ee;
+  --admin-ink: #17271f;
+  --admin-muted: #6f7d75;
+  --admin-line: #d9e1dc;
+  --admin-surface: #ffffff;
+  --admin-background: #f4f7f5;
+}
+
+body,
+.el-main,
+#content {
+  background-color: var(--admin-background) !important;
+  color: var(--admin-ink) !important;
+}
+
+.navbar {
+  background-color: var(--admin-green) !important;
+}
+
+.navbar .el-button,
+.navbar .el-breadcrumb__inner,
+.navbar .el-breadcrumb__separator,
+.navbar .el-breadcrumb__item:last-child .el-breadcrumb__inner,
+.navbar .el-breadcrumb__item:last-child .el-breadcrumb__inner a {
+  color: #fff !important;
+}
+
+.navbar .el-button:focus,
+.navbar .el-button:hover {
+  color: #dcece4 !important;
+}
+
+.menu,
+.menu .el-menu,
+.menu .el-menu-item-group,
+.menu .el-menu-item,
+.menu .el-submenu__title,
+.logo-wrap {
+  background-color: var(--admin-surface) !important;
+  color: var(--admin-ink) !important;
+}
+
+.menu {
+  border-right: 1px solid var(--admin-line);
+}
+
+.logo-wrap {
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.menu .el-menu-item i,
+.menu .el-submenu__title i,
+.menu .el-submenu__title .far,
+.menu .el-submenu__title .fa,
+.menu .el-submenu__title .fab,
+.menu .el-submenu__title .fas {
+  color: inherit !important;
+}
+
+.menu .el-menu-item:hover,
+.menu .el-submenu__title:hover,
+.menu .is-opened > .el-submenu__title {
+  background-color: #f1f5f2 !important;
+  color: var(--admin-green-dark) !important;
+}
+
+.menu .el-menu-item.is-active,
+.menu .el-menu .is-active {
+  background-color: var(--admin-green-soft) !important;
+  color: var(--admin-green) !important;
+  box-shadow: inset 3px 0 0 var(--admin-green);
+}
+
+.el-button--primary,
+.submit-row input.default,
+input[type="submit"].default,
+.button.default {
+  background-color: var(--admin-green) !important;
+  border-color: var(--admin-green) !important;
+  color: #fff !important;
+}
+
+.el-button--primary:focus,
+.el-button--primary:hover,
+.submit-row input.default:hover,
+input[type="submit"].default:hover,
+.button.default:hover {
+  background-color: var(--admin-green-dark) !important;
+  border-color: var(--admin-green-dark) !important;
+  color: #fff !important;
+}
+
+.el-button--text,
+.el-tabs--border-card > .el-tabs__header .el-tabs__item.is-active,
+.el-tabs--border-card > .el-tabs__header .el-tabs__item:not(.is-disabled):hover,
+.el-select-dropdown__item.selected,
+.el-date-table td.today span,
+.el-date-table td.available:hover,
+.el-picker-panel__icon-btn:hover,
+.el-time-panel__btn.confirm,
+.el-pagination.is-background .el-pager li:not(.disabled):hover,
+a:link,
+a:visited,
+tbody a:link,
+tbody a:visited {
+  color: var(--admin-green) !important;
+}
+
+.el-tabs--border-card > .el-tabs__header .el-tabs__item.is-active {
+  border-bottom: 2px solid var(--admin-green) !important;
+}
+
+.el-pagination.is-background .el-pager li:not(.disabled).active,
+.el-date-table td.end-date span,
+.el-date-table td.start-date span {
+  background-color: var(--admin-green) !important;
+  color: #fff !important;
+}
+
+.el-dropdown-menu__item:focus,
+.el-dropdown-menu__item:not(.is-disabled):hover,
+.el-select-dropdown__item.hover,
+.el-select-dropdown__item:hover,
+.el-date-table td.in-range div,
+.el-date-table td.in-range div:hover,
+.el-date-table.is-week-mode .el-date-table__row.current div,
+.el-date-table.is-week-mode .el-date-table__row:hover div,
+tbody tr:hover td,
+tbody tr:hover th {
+  background-color: var(--admin-green-soft) !important;
+  color: var(--admin-green-dark) !important;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="email"]:focus,
+input[type="url"]:focus,
+input[type="number"]:focus,
+input[type="tel"]:focus,
+textarea:focus,
+select:focus,
+.vTextField:focus,
+.el-range-editor.is-active,
+.el-range-editor.is-active:hover {
+  border-color: var(--admin-green) !important;
+  box-shadow: 0 0 0 2px rgba(23, 107, 72, 0.12) !important;
+}
+
+.module,
+.inline-group,
+.el-card,
+#changelist-form,
+.results {
+  border-color: var(--admin-line) !important;
+  background-color: var(--admin-surface) !important;
+}
+
+.module h2,
+.module caption,
+.inline-group h2,
+.selector-chosen h2 {
+  background: var(--admin-surface) !important;
+  color: var(--admin-ink) !important;
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.quick-card a:hover {
+  color: var(--admin-green-dark) !important;
+}
+
+#changelist .actions {
+  min-height: 38px;
+}
+
+.colM {
+  overflow: auto;
+}

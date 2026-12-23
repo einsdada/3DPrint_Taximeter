@@ -1,0 +1,185 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/material_management.css' %}?v=20260817-14">
+{% endblock %}
+
+{% block content %}
+<div class="material-overview">
+  <nav class="overview-actions" aria-label="耗材管理快捷入口">
+    <div>
+      <h2>耗材经营概况</h2>
+      <p>集中查看材质、颜色与库存健康度。</p>
+      <small class="reorder-hint" id="reorder-status">拖动下方耗材卡片可调整显示位置</small>
+    </div>
+    <span>
+      <a class="overview-link secondary" href="{% url 'admin:material_management_managedmaterial_changelist' %}">材质管理</a>
+      <a class="overview-link primary" href="{% url 'admin:material_management_managedcolorinventory_changelist' %}">颜色管理</a>
+    </span>
+  </nav>
+
+  <section class="overview-stats">
+    <article>
+      <span class="stat-icon material-icon">材</span>
+      <div><small>材质数量</small><strong>{{ summary.materials }}</strong><p>{{ summary.active_materials }} 种正在使用</p></div>
+    </article>
+    <article>
+      <span class="stat-icon color-icon">色</span>
+      <div><small>颜色数量</small><strong>{{ summary.colors }}</strong><p>{{ summary.active_colors }} 个访客可选</p></div>
+    </article>
+    <article>
+      <span class="stat-icon stock-icon">库</span>
+      <div><small>当前 / 总净重</small><strong>{{ summary.total_stock }}<em>/ {{ summary.total_capacity }}g</em></strong><p>全部颜色耗材合计</p></div>
+    </article>
+    <article class="warning-card">
+      <span class="stat-icon warning-icon">!</span>
+      <div><small>库存提醒</small><strong>{{ summary.empty_colors|add:summary.low_stock_colors }}</strong><p>{{ summary.empty_colors }} 个缺货 · {{ summary.low_stock_colors }} 个偏低</p></div>
+    </article>
+  </section>
+
+  <section class="health-panel">
+    <article>
+      <div class="health-ring" style="--value: {{ summary.active_percent }}"><span>{{ summary.active_percent }}%</span></div>
+      <div><h3>材质启用率</h3><p>{{ summary.active_materials }} / {{ summary.materials }} 种材质已启用</p></div>
+    </article>
+    <article>
+      <div class="health-ring inventory-ring" style="--value: {{ summary.healthy_percent }}"><span>{{ summary.healthy_percent }}%</span></div>
+      <div><h3>颜色库存健康度</h3><p>{{ summary.healthy_colors }} / {{ summary.active_colors }} 个可选颜色库存充足</p></div>
+    </article>
+  </section>
+
+  <section class="material-card-grid">
+    {% for material in material_cards %}
+      <article class="material-overview-card" data-material-id="{{ material.id }}">
+        <header>
+          <div class="material-heading">
+            <span class="drag-handle" draggable="true" title="按住这里拖动调整位置" aria-label="拖动调整位置">⋮⋮</span>
+            <span class="material-avatar">{{ material.name|slice:":2" }}</span>
+            <div><h3>{{ material.name }}</h3><small class="{% if material.is_active %}active{% else %}inactive{% endif %}">{% if material.is_active %}使用中{% else %}已停用{% endif %}</small></div>
+          </div>
+          <div class="material-inline-metrics">
+            <p><small>成本</small><b>¥ {{ material.cost }}/g</b></p>
+            <p><small>计价</small><b>¥ {{ material.price }}/g</b></p>
+            <p><small>耗材总余量</small><b>{{ material.stock }} / {{ material.capacity }}g</b></p>
+          </div>
+          <a class="material-manage-link" href="{% url 'admin:material_management_managedmaterial_change' material.id %}">管理材质 →</a>
+        </header>
+        <div class="material-total-progress">
+          <span>总体耗材余量</span>
+          <div class="stock-bar"><i style="width: {{ material.stock_percent }}%"></i></div>
+          <b>{{ material.stock_percent }}%</b>
+        </div>
+        <div class="overview-color-list">
+          {% for color in material.colors %}
+            <div>
+              <span class="color-preview" style="background:{{ color.color_hex }}"></span>
+              <p><b>{{ color.color }} · {{ color.spool_count }}盘</b><small>{{ color.stock_grams }} / {{ color.total_capacity_grams }}g</small><span class="color-stock-bar"><i style="width:{{ color.stock_percent }}%"></i></span></p>
+              <em class="dashboard-status {{ color.dashboard_status_class }}">{{ color.dashboard_status }}</em>
+            </div>
+          {% empty %}
+            <p class="overview-empty">尚未配置颜色</p>
+          {% endfor %}
+        </div>
+        {% if material.empty_count or material.low_count %}
+          <footer>{{ material.empty_count }} 个缺货，{{ material.low_count }} 个库存偏低</footer>
+        {% else %}
+          <footer class="healthy">所有可选颜色库存正常</footer>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="overview-empty">尚未创建材质，请先进入材质管理添加。</p>
+    {% endfor %}
+  </section>
+</div>
+
+<script>
+  (() => {
+    const statusUrl = "{% url 'admin:material_management_materialoverview_status' %}"
+    const reorderUrl = "{% url 'admin:material_management_materialoverview_reorder' %}"
+    let currentVersion = "{{ overview_version|escapejs }}"
+    let checking = false
+    const grid = document.querySelector('.material-card-grid')
+    const reorderStatus = document.getElementById('reorder-status')
+    let draggedCard = null
+
+    function csrfToken() {
+      return document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1] || ''
+    }
+
+    async function saveMaterialOrder() {
+      const order = [...grid.querySelectorAll('.material-overview-card')].map(card => Number(card.dataset.materialId))
+      reorderStatus.textContent = '正在保存位置…'
+      try {
+        const response = await fetch(reorderUrl, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+          body: JSON.stringify({ order }),
+        })
+        if (!response.ok) throw new Error('save failed')
+        reorderStatus.textContent = '位置已保存'
+        window.setTimeout(() => { reorderStatus.textContent = '拖动下方耗材卡片可调整显示位置' }, 1600)
+      } catch (_) {
+        reorderStatus.textContent = '保存失败，请刷新后重试'
+      }
+    }
+
+    if (grid) {
+      grid.querySelectorAll('.material-overview-card').forEach(card => {
+        const handle = card.querySelector('.drag-handle')
+        handle.addEventListener('dragstart', event => {
+          draggedCard = card
+          card.classList.add('dragging')
+          event.dataTransfer.effectAllowed = 'move'
+        })
+        handle.addEventListener('dragend', () => {
+          card.classList.remove('dragging')
+          if (draggedCard) saveMaterialOrder()
+          draggedCard = null
+        })
+      })
+      grid.addEventListener('dragover', event => {
+        event.preventDefault()
+        const target = event.target.closest('.material-overview-card')
+        if (!draggedCard || !target || target === draggedCard) return
+        const rect = target.getBoundingClientRect()
+        const before = event.clientY < rect.top + rect.height / 2 ||
+          (Math.abs(event.clientY - (rect.top + rect.height / 2)) < rect.height / 4 && event.clientX < rect.left + rect.width / 2)
+        grid.insertBefore(draggedCard, before ? target : target.nextSibling)
+      })
+    }
+
+    async function checkForUpdates() {
+      if (document.hidden) return
+      if (checking) return
+      checking = true
+      try {
+        const response = await fetch(statusUrl, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        })
+        if (!response.ok) return
+        const data = await response.json()
+        if (currentVersion && data.version !== currentVersion) {
+          window.location.reload()
+          return
+        }
+        currentVersion = data.version
+      } catch (_) {
+        // 后台暂时不可用时保留当前总览，下次轮询继续检查。
+      } finally {
+        checking = false
+      }
+    }
+
+    window.setInterval(checkForUpdates, 3000)
+    window.addEventListener('focus', checkForUpdates)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkForUpdates()
+    })
+  })()
+</script>
+{% endblock %}

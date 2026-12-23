@@ -1,0 +1,130 @@
+{% extends "admin/index.html" %}
+{% load static dashboard_tags %}
+
+{% block theme_css %}
+<link rel="stylesheet" href="{% static 'admin/simpleui-x/theme/visitor.css' %}">
+{% endblock %}
+
+{% block css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/dashboard.css' %}?v=20260817-5">
+  <link rel="stylesheet" href="{% static 'admin/admin-footer.css' %}">
+{% endblock %}
+
+{% block home_content %}
+{% load_dashboard_data as dashboard %}
+<main class="home-dashboard">
+  <header class="home-dashboard-header">
+    <div><small>管理后台工作台</small><h1>今日工作台</h1><p>优先处理待办事项，同时掌握订单、经营和耗材状态。</p></div>
+    <time>{{ dashboard.today|date:"Y年n月j日" }}</time>
+  </header>
+
+  {% if dashboard.can_view_orders or dashboard.can_view_inventory %}<section class="home-metrics" aria-label="今日核心指标">
+    {% if dashboard.can_view_orders %}
+    <a class="pending" href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=pending" onclick="return openDashboardTab(event, this.href, '待确认订单')"><span>待确认订单</span><strong>{{ dashboard.status_counts.pending }}</strong><small>核对参数与报价</small><i>→</i></a>
+    <a class="printing" href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=printing" onclick="return openDashboardTab(event, this.href, '打印中订单')"><span>打印中订单</span><strong>{{ dashboard.status_counts.printing }}</strong><small>查看生产进度</small><i>→</i></a>
+    <a class="completed" href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=completed" onclick="return openDashboardTab(event, this.href, '已完成订单')"><span>今日完成</span><strong>{{ dashboard.today_completed_count }}</strong><small>{% if dashboard.can_view_finance %}结算收入 ¥ {{ dashboard.today_revenue|floatformat:2 }}{% else %}查看已完成订单{% endif %}</small><i>→</i></a>
+    {% endif %}
+    {% if dashboard.can_view_inventory %}<a class="warning" href="{% url 'admin:material_management_managedcolorinventory_changelist' %}" onclick="return openDashboardTab(event, this.href, '颜色管理')"><span>库存预警</span><strong>{{ dashboard.warning_count }}</strong><small>低库存及缺货颜色</small><i>→</i></a>{% endif %}
+  </section>{% endif %}
+
+  {% if dashboard.can_view_orders %}
+  <div class="home-work-grid">
+  <section class="home-panel home-tasks">
+    <header><div><small>立即处理</small><h2>当前待办</h2></div><a href="{% url 'admin:order_management_orderoverview_changelist' %}" onclick="return openDashboardTab(event, this.href, '订单总览')">进入订单总览 →</a></header>
+    {% if dashboard.tasks %}
+      <div class="home-task-list">
+        {% for task in dashboard.tasks %}
+          <article class="{{ task.css_class }}">
+            <i></i><span class="task-priority">{{ task.priority }}</span>
+            <div class="task-copy"><b>{{ task.title }}</b><small>{{ task.description }} · {{ task.detail }}</small></div>
+            <time>{{ task.age }}</time>
+            <a href="{{ task.url }}" onclick="return openDashboardTab(event, this.href, '{{ task.tab_name }}')">{{ task.action }}</a>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="home-empty"><i>✓</i><div><b>当前没有待处理事项</b><span>订单均已完成，耗材库存状态正常。</span></div></div>
+    {% endif %}
+  </section>
+
+  <section class="home-panel home-production">
+    <header><div><small>订单流转</small><h2>生产状态</h2></div><span>{{ dashboard.task_count }} 项需要关注</span></header>
+    <div class="production-flow">
+      <a href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=pending" onclick="return openDashboardTab(event, this.href, '待确认订单')"><i>1</i><span><small>访客新订单</small><b>待确认</b></span><strong>{{ dashboard.status_counts.pending }}</strong></a>
+      <em>→</em>
+      <a href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=confirmed" onclick="return openDashboardTab(event, this.href, '待打印订单')"><i>2</i><span><small>参数已确认</small><b>待打印</b></span><strong>{{ dashboard.status_counts.confirmed }}</strong></a>
+      <em>→</em>
+      <a href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=printing" onclick="return openDashboardTab(event, this.href, '打印中订单')"><i>3</i><span><small>生产进行中</small><b>打印中</b></span><strong>{{ dashboard.status_counts.printing }}</strong></a>
+      <em>→</em>
+      <a href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=completed" onclick="return openDashboardTab(event, this.href, '已完成订单')"><i>4</i><span><small>今日生产结果</small><b>已完成</b></span><strong>{{ dashboard.today_completed_count }}</strong></a>
+    </div>
+  </section>
+  </div>
+  {% endif %}
+
+  {% if dashboard.can_view_finance or dashboard.can_view_inventory %}
+  <div class="home-summary-grid">
+    {% if dashboard.can_view_finance %}
+    <section class="home-panel business-summary">
+      <header><div><small>经营概况</small><h2>本月经营摘要</h2></div><a href="{% url 'admin:order_management_orderanalytics_changelist' %}" onclick="return openDashboardTab(event, this.href, '经营统计')">查看统计 →</a></header>
+      <div class="business-total"><span>结算收入</span><strong>¥ {{ dashboard.month.revenue|floatformat:2 }}</strong><small>{{ dashboard.month.count }} 笔已完成订单</small></div>
+      <dl>
+        <div><dt>保底利润</dt><dd>¥ {{ dashboard.month.guaranteed_profit|floatformat:2 }}</dd></div>
+        <div><dt>最大可能利润</dt><dd>¥ {{ dashboard.month.maximum_profit|floatformat:2 }}</dd></div>
+      </dl>
+    </section>
+    {% endif %}
+
+    {% if dashboard.can_view_inventory %}
+    <section class="home-panel inventory-summary">
+      <header><div><small>耗材状态</small><h2>库存预警</h2></div><a href="{% url 'admin:material_management_materialoverview_changelist' %}" onclick="return openDashboardTab(event, this.href, '耗材总览')">查看耗材 →</a></header>
+      {% if dashboard.warning_inventory %}
+        <div class="inventory-warning-list">
+          {% for item in dashboard.warning_inventory %}
+            <div><i style="background: {{ item.color_hex }}"></i><span><b>{{ item.material.name }} · {{ item.color }}</b><small>预警值 {{ item.low_stock_threshold_grams|floatformat:-2 }}g</small></span><strong class="{% if item.stock_grams <= 0 %}empty{% endif %}">{{ item.stock_grams|floatformat:-2 }}g</strong></div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="home-empty compact"><i>✓</i><div><b>库存状态正常</b><span>暂无低库存或缺货颜色。</span></div></div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if dashboard.can_view_orders %}
+  <section class="home-panel home-activity">
+    <header><div><small>系统动态</small><h2>最近订单活动</h2></div><a href="{% url 'admin:order_management_managedorder_changelist' %}" onclick="return openDashboardTab(event, this.href, '订单列表')">查看全部 →</a></header>
+    {% if dashboard.recent_activity %}
+      <div class="activity-list">
+        {% for item in dashboard.recent_activity %}
+          <a href="{{ item.url }}" onclick="return openDashboardTab(event, this.href, '订单 {{ item.order_number }}')"><i class="{{ item.css_class }}"></i><time>{{ item.time|date:"m-d H:i" }}</time><span><b>{{ item.label }}</b><small>{{ item.order_number }}</small></span><em>{{ item.operator }}</em></a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="home-empty compact"><i>–</i><div><b>暂无订单活动</b><span>新订单产生后会显示在这里。</span></div></div>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+<footer class="web-admin-footer">
+  3D Print Taximeter · <span class="web-admin-version">{{ web_version }}</span>
+</footer>
+<script>
+  function openDashboardTab(event, url, name) {
+    var dashboardShell = document.getElementById('main');
+    if (dashboardShell && dashboardShell.__vue__ && dashboardShell.__vue__.openTab) {
+      event.preventDefault();
+      dashboardShell.__vue__.openTab({url: url, icon: 'fas fa-chart-pie', name: name, breadcrumbs: []});
+      return false;
+    }
+    if (window.parent && window.parent !== window && window.parent.app && window.parent.app.openTab) {
+      event.preventDefault();
+      window.parent.app.openTab({url: url, icon: 'fas fa-chart-pie', name: name, breadcrumbs: []});
+      return false;
+    }
+    return true;
+  }
+</script>
+{% endblock %}

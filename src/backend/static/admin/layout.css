@@ -1,0 +1,58 @@
+/* Shared large-screen alignment for administration content pages. */
+#content:has(> #content-main.form-main) > h1,
+#content:has(> #content-main.form-main) > h2,
+#content-main.form-main > form {
+  width: min(1180px, calc(100% - 20px));
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+
+#content:has(> #content-main.form-main) > h1,
+#content:has(> #content-main.form-main) > h2 {
+  margin-top: 0;
+}
+
+/* Lists and data tables intentionally remain fluid on wide screens. */
+body.change-list #content-main,
+body.change-list #changelist {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Shared typography baseline for every administration feature. */
+#content #result_list thead th,
+#content #result_list thead th a,
+#content #result_list thead th span,
+#content .inline-group table thead th,
+#content .inline-group table thead th a,
+#content .inline-group table thead th span,
+#content #result_list .sortpriority,
+#content .help,
+#content .helptext,
+#content form label,
+#content .paginator,
+#content .actions,
+#content .actions label,
+#content .actions select,
+#content .actions button {
+  font-size: 12px !important;
+  line-height: 1.5;
+}
+
+#content #result_list tbody td,
+#content #result_list tbody th,
+#content #result_list tbody td a,
+#content #result_list tbody th a,
+#content #result_list tbody small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+  #content:has(> #content-main.form-main) > h1,
+  #content:has(> #content-main.form-main) > h2,
+  #content-main.form-main > form {
+    width: calc(100% - 10px);
+  }
+}

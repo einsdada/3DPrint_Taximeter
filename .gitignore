@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+db.sqlite3
+*.sqlite3*.bak
+.env
+staticfiles/
+data_backup.json
+docker-compose.nas.yml
+src/frontend/node_modules/
+media/
+.metadata/
+General/
+server_start.log
+test-media/

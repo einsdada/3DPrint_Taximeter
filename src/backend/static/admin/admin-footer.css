@@ -1,0 +1,13 @@
+.web-admin-footer {
+  padding: 18px 12px 26px;
+  color: #98a6a0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.web-admin-footer .web-admin-version {
+  color: #6e8179;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}

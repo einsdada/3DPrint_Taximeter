@@ -1,0 +1,107 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/order_management.css' %}?v=20260817-22">
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} app-order_management model-orderoverview change-list{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<main class="order-overview-page">
+  <header class="order-overview-header">
+    <div>
+      <small>订单管理工作台</small>
+      <h1>订单总览</h1>
+      <p>优先处理待确认和生产中的订单，快速掌握每笔订单的下一步。</p>
+    </div>
+    <nav class="order-overview-actions" aria-label="订单管理入口">
+      <a class="primary" href="{% url 'admin:order_management_managedorder_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '订单列表')">进入订单列表</a>
+      {% if can_view_finance %}<a href="{% url 'admin:order_management_orderanalytics_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '经营统计')">经营统计</a>{% endif %}
+      <a href="{% url 'admin:order_management_recycledorder_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '订单回收站')">回收站</a>
+    </nav>
+  </header>
+
+  <section class="order-queue" aria-label="订单处理队列">
+    <header>
+      <div><small>处理队列</small><h2>当前需要关注</h2></div>
+      <span><b>{{ summary.attention }}</b> 项待处理</span>
+    </header>
+    <div class="order-queue-grid">
+      <a class="pending" href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=pending" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '待确认订单')">
+        <i>1</i><span><small>访客新订单</small><b>待确认</b><em>核对参数与报价</em></span><strong>{{ summary.pending }}</strong>
+      </a>
+      <a class="confirmed" href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=confirmed" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '待打印订单')">
+        <i>2</i><span><small>参数已确认</small><b>待打印</b><em>安排设备开始生产</em></span><strong>{{ summary.confirmed }}</strong>
+      </a>
+      <a class="printing" href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=printing" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '打印中订单')">
+        <i>3</i><span><small>生产进行中</small><b>打印中</b><em>关注进度与异常</em></span><strong>{{ summary.printing }}</strong>
+      </a>
+      <a class="completed" href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=completed" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '已完成订单')">
+        <i>4</i><span><small>已结束生产</small><b>已完成</b><em>查看历史成品订单</em></span><strong>{{ summary.completed }}</strong>
+      </a>
+    </div>
+  </section>
+
+  <div class="order-dashboard-grid">
+    <section class="order-recent-work">
+      <header>
+        <div><small>最近更新</small><h2>最近订单</h2></div>
+        <a href="{% url 'admin:order_management_managedorder_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '订单列表')">查看全部订单</a>
+      </header>
+      {% if recent_orders %}
+        <div class="order-work-table">
+          <div class="order-work-table-head"><span>订单</span><span>打印内容</span><span>状态</span><span>报价</span><span>下一步</span></div>
+          {% for item in recent_orders %}
+            <article>
+              <a class="work-order-id" href="{% url 'admin:order_management_managedorder_change' item.order.pk %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '订单 {{ item.order.order_number }}')">
+                <b>{{ item.order.order_number }}</b><small>{{ item.order.customer_name|default:"未填写客户" }} · {{ item.created_at|date:"m-d H:i" }}</small>
+              </a>
+              <span class="work-order-print"><b>{{ item.order.material }} · {{ item.order.color }}</b><small>{{ item.duration }} · {{ item.order.material_grams|floatformat:-2 }} g</small></span>
+              <span class="order-status order-status-{{ item.order.status }}">{{ item.order.get_status_display }}</span>
+              <strong class="work-order-price">{% if can_view_quote %}¥ {{ item.order.estimated_price|floatformat:2 }}{% else %}—{% endif %}</strong>
+              <a class="work-order-next {{ item.action_class }}" href="{{ item.action_url }}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '{{ item.action_label }}')">{{ item.action_label }}</a>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="order-overview-empty"><b>暂无订单</b><span>访客提交订单后会显示在这里。</span></div>
+      {% endif %}
+    </section>
+
+    <aside class="order-overview-sidebar">
+      <section class="order-attention-card">
+        <header><small>待办提醒</small><h2>优先处理</h2></header>
+        {% if summary.attention %}
+          {% if summary.pending %}<a href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=pending" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '待确认订单')"><span>待确认订单</span><b>{{ summary.pending }}</b></a>{% endif %}
+          {% if summary.confirmed %}<a href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=confirmed" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '待打印订单')"><span>等待开始打印</span><b>{{ summary.confirmed }}</b></a>{% endif %}
+          {% if summary.printing %}<a href="{% url 'admin:order_management_managedorder_changelist' %}?status__exact=printing" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '打印中订单')"><span>正在打印订单</span><b>{{ summary.printing }}</b></a>{% endif %}
+        {% else %}
+          <div class="order-attention-clear"><i>✓</i><b>当前没有待处理订单</b><small>所有订单均已完成或结束。</small></div>
+        {% endif %}
+      </section>
+
+      <section class="order-resource-card">
+        <header><small>数据与资源</small><h2>快捷入口</h2></header>
+        {% if can_view_finance %}<a href="{% url 'admin:order_management_orderanalytics_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '经营统计')"><span><b>本月经营统计</b><small>{{ month_completed_count }} 笔完成订单</small></span><strong>¥ {{ month_revenue|floatformat:2 }}</strong></a>{% endif %}
+        <a href="{% url 'admin:order_management_managedorder_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '订单列表')"><span><b>当前订单</b><small>全部有效订单</small></span><strong>{{ summary.total }}</strong></a>
+        {% if can_view_attachments %}<a href="{% url 'admin:order_management_managedattachment_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '订单附件')"><span><b>订单附件</b><small>模型与参考文件</small></span><strong>{{ attachment_count }}</strong></a>{% endif %}
+        <a href="{% url 'admin:order_management_recycledorder_changelist' %}" onclick="return openOrderAdminTab(event, this.getAttribute('href'), '订单回收站')"><span><b>订单回收站</b><small>可恢复的订单</small></span><strong>{{ recycled_count }}</strong></a>
+        <div class="order-cancelled-summary"><span><b>已取消</b><small>已终止订单</small></span><strong>{{ summary.cancelled }}</strong></div>
+      </section>
+    </aside>
+  </div>
+</main>
+<script>
+  function openOrderAdminTab(event, url, name) {
+    if (window.parent && window.parent !== window && window.parent.app && window.parent.app.openTab) {
+      event.preventDefault();
+      window.parent.app.openTab({url: url, icon: 'fas fa-shopping-cart', name: name, breadcrumbs: []});
+      return false;
+    }
+    return true;
+  }
+</script>
+{% endblock %}

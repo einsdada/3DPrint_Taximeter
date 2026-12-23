@@ -1,0 +1,22 @@
+# 不需要进入 Docker 镜像的文件（体积/安全）
+.venv/
+.git/
+.gitignore
+.metadata/
+__pycache__/
+*.py[cod]
+*.log
+db.sqlite3
+*.sqlite3*.bak
+*.json.bak
+.env
+.env.example
+data_backup.json
+admin_log_backup.json
+media/
+staticfiles/
+server_start.log
+node_modules/
+src/frontend/node_modules/
+test-media/
+General/
