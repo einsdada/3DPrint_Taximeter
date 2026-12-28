@@ -102,9 +102,9 @@ python -m unittest discover -s tests -v
 
 ## 版本号
 
-app 版本定义在 `src/taximeter/__init__.py` 的 `__version__` 中，窗口标题会显示为 `3D 打印代打计价器 V12.2`。
+app 版本定义在 `src/taximeter/__init__.py` 的 `__version__` 中，窗口标题会显示为 `3D 打印代打计价器 V12.3`。
 
-发布新版本时，请同步修改 `__version__`，并创建对应的 Git tag 和 GitHub Release（例如 `APP-V12.2`）。Git tag 不会自动改变程序内显示的版本号。
+发布新版本时，请同步修改 `__version__`，并创建对应的 Git tag 和 GitHub Release（例如 `APP-V12.3`）。Git tag 不会自动改变程序内显示的版本号。
 
 ## 打包 Windows exe
 
