@@ -1,3 +1,3 @@
 """3D Print Taximeter application package."""
 
-__version__ = "2026.12"
+__version__ = "12.2"

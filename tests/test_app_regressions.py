@@ -270,6 +270,53 @@ class EditingStateTests(HiddenAppTestCase):
         self.assertEqual(self.app.statistics_orders, [])
 
 
+class OrderNumberGenerationTests(HiddenAppTestCase):
+    @staticmethod
+    def next_number(order_no: str) -> str:
+        prefix, serial = order_no.rsplit("-", 1)
+        return f"{prefix}-{int(serial) + 1:03d}"
+
+    def delete_order(self, order_no: str) -> None:
+        self.app.statistics_tree.selection_set(self.tree_iid_for(order_no))
+        self.app.ask_centered_confirm = lambda *args, **kwargs: True
+        self.app.remove_selected_statistics()
+
+    def test_deleted_last_order_number_is_not_reused(self) -> None:
+        self.fill_quote()
+        first = self.add_current_quote().copy()
+        self.fill_quote()
+        second = self.add_current_quote().copy()
+
+        self.delete_order(second["order_no"])
+        self.app.generate_order_no()
+
+        self.assertEqual(self.app.order_no.get(), self.next_number(second["order_no"]))
+        self.assertNotEqual(self.app.order_no.get(), first["order_no"])
+
+    def test_deleted_middle_order_number_is_not_filled(self) -> None:
+        orders = []
+        for _ in range(3):
+            self.fill_quote()
+            orders.append(self.add_current_quote().copy())
+
+        self.delete_order(orders[1]["order_no"])
+        self.app.generate_order_no()
+
+        self.assertEqual(self.app.order_no.get(), self.next_number(orders[2]["order_no"]))
+
+    def test_clearing_statistics_does_not_reset_order_numbers(self) -> None:
+        self.fill_quote()
+        last = self.add_current_quote().copy()
+        self.app.ask_centered_text = lambda *args, **kwargs: "123456"
+        self.app.ask_centered_confirm = lambda *args, **kwargs: True
+
+        self.app.clear_statistics()
+        self.app.generate_order_no()
+
+        self.assertEqual(self.app.statistics_orders, [])
+        self.assertEqual(self.app.order_no.get(), self.next_number(last["order_no"]))
+
+
 class FirstRunConfigTests(HiddenAppTestCase):
     def test_missing_local_config_is_created_from_template(self) -> None:
         self.assertTrue(self.config_path.exists())

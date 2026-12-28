@@ -190,11 +190,7 @@ class StatisticsViewMixin:
 
     def generate_order_no(self) -> None:
         prefix = datetime.now().strftime("%Y%m%d")
-        serial = 1
-        existing = {item["order_no"] for item in self.statistics_orders}
-        while f"{prefix}-{serial:03d}" in existing:
-            serial += 1
-        self.order_no.set(f"{prefix}-{serial:03d}")
+        self.order_no.set(self.statistics_database.next_order_no(prefix))
         self.statistics_notice.set("")
 
     def reset_statistics_filter(self) -> None:

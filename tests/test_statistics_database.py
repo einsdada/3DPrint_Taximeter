@@ -129,5 +129,93 @@ class StatisticsDatabaseTests(unittest.TestCase):
         self.assertIn("高于当前支持的版本", self.database.load_errors[0])
 
 
+class OrderNumberSequenceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="taximeter-seq-tests-")
+        self.addCleanup(self._tmp.cleanup)
+        self.database = StatisticsDatabase(Path(self._tmp.name) / "orders.db")
+
+    @staticmethod
+    def make_item(order_no: str) -> dict:
+        return {
+            "order_no": order_no,
+            "order": {"hours": 10.0, "weight": 100.0, "plates": 1.0, "other_fee": 0.0},
+            "profile": {"power": 0.25},
+            "material": "PLA",
+            "color": "黑色",
+            "note": "",
+            "created_at": "2026-01-01T00:00:00",
+            "updated_at": "2026-01-01T00:00:00",
+            "result": StatisticsDatabaseTests.make_result(),
+        }
+
+    def test_next_order_no_starts_at_001_for_each_new_day(self) -> None:
+        self.assertEqual(self.database.next_order_no("20260101"), "20260101-001")
+        self.assertEqual(self.database.next_order_no("20260102"), "20260102-001")
+
+    def test_next_order_no_does_not_reuse_deleted_serial(self) -> None:
+        self.database.save(self.make_item("20260101-001"))
+        self.database.save(self.make_item("20260101-002"))
+
+        self.database.delete("20260101-002")
+
+        self.assertEqual(self.database.next_order_no("20260101"), "20260101-003")
+
+    def test_next_order_no_never_fills_gaps_left_by_deleted_orders(self) -> None:
+        for serial in (1, 2, 3, 4):
+            self.database.save(self.make_item(f"20260101-{serial:03d}"))
+
+        self.database.delete("20260101-002")
+        self.database.delete("20260101-004")
+
+        self.assertEqual(self.database.next_order_no("20260101"), "20260101-005")
+
+    def test_counter_survives_clear_and_database_reopen(self) -> None:
+        self.database.save(self.make_item("20260101-001"))
+        self.database.save(self.make_item("20260101-002"))
+
+        self.database.clear()
+        reopened = StatisticsDatabase(self.database.path)
+
+        self.assertEqual(reopened.load(), [])
+        self.assertEqual(reopened.next_order_no("20260101"), "20260101-003")
+
+    def test_counter_is_seeded_from_existing_orders_of_legacy_database(self) -> None:
+        legacy_path = Path(self._tmp.name) / "legacy.db"
+        with closing(sqlite3.connect(legacy_path)) as db:
+            with db:
+                db.execute("CREATE TABLE orders (order_no TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+                db.execute(
+                    "INSERT INTO orders(order_no, payload) VALUES (?, ?)",
+                    ("20260101-007", "{}"),
+                )
+
+        legacy = StatisticsDatabase(legacy_path)
+        legacy.delete("20260101-007")
+
+        self.assertEqual(legacy.next_order_no("20260101"), "20260101-008")
+
+    def test_manually_saved_order_number_is_not_reused_after_deletion(self) -> None:
+        self.database.save(self.make_item("20260101-010"))
+
+        self.database.delete("20260101-010")
+
+        self.assertEqual(self.database.next_order_no("20260101"), "20260101-011")
+
+    def test_renaming_an_order_advances_the_counter(self) -> None:
+        self.database.save(self.make_item("20260101-001"))
+
+        self.database.save(self.make_item("20260101-005"), previous_order_no="20260101-001")
+
+        self.assertEqual(self.database.next_order_no("20260101"), "20260101-006")
+
+    def test_non_date_order_numbers_are_ignored_by_the_counter(self) -> None:
+        self.database.save(self.make_item("CUSTOM-999"))
+        self.database.save(self.make_item("20260101-1000"))
+
+        self.assertEqual(self.database.next_order_no("20260101"), "20260101-1001")
+        self.assertEqual(self.database.next_order_no("20260102"), "20260102-001")
+
+
 if __name__ == "__main__":
     unittest.main()

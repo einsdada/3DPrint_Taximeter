@@ -7,6 +7,7 @@ A Python/Tkinter pricing and order-accounting tool for 3D-printing services. Eac
 - Calculate quotes from print time, material weight, plate count, material, rush status, and extra fees.
 - Validate that material parameters are finite and non-negative.
 - Display a customer-ready price preview and an internal cost/profit breakdown.
+- Generate date-based order numbers that keep increasing and are never reused after an order is deleted or statistics are cleared.
 - Filter, sort, and summarize saved orders with pagination (100 rows per page) and explicit editing and cancellation states.
 - Keep material profiles and order history across restarts.
 

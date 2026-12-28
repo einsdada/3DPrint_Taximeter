@@ -1,6 +1,7 @@
 """SQLite persistence for quoted orders."""
 
 import json
+import re
 import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import asdict
@@ -9,6 +10,15 @@ from ..domain.pricing import QuoteResult
 
 
 ORDER_SCHEMA_VERSION = 1
+# 自动生成的订单号格式为 YYYYMMDD-NNN；只有这种格式会进入序号计数器。
+ORDER_NO_PATTERN = re.compile(r"([0-9]{8})-([0-9]{3,})")
+
+
+def split_order_no(order_no: str) -> tuple[str, int] | None:
+    match = ORDER_NO_PATTERN.fullmatch(order_no)
+    if match is None:
+        return None
+    return match.group(1), int(match.group(2))
 
 
 class StatisticsDatabase:
@@ -21,6 +31,13 @@ class StatisticsDatabase:
                 order_no TEXT PRIMARY KEY,
                 payload TEXT NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS order_no_counters (
+                date_prefix TEXT PRIMARY KEY,
+                last_serial INTEGER NOT NULL
+            )""")
+            # 旧数据库没有计数器表：用仍存在的订单号补种，之后删除订单也不会回退。
+            for (order_no,) in db.execute("SELECT order_no FROM orders").fetchall():
+                self._record_order_no(db, order_no)
 
     def _connect(self):
         return sqlite3.connect(self.path)
@@ -30,6 +47,42 @@ class StatisticsDatabase:
         with closing(self._connect()) as db:
             with db:
                 yield db
+
+    @staticmethod
+    def _record_order_no(db: sqlite3.Connection, order_no: str) -> None:
+        parsed = split_order_no(order_no)
+        if parsed is None:
+            return
+        date_prefix, serial = parsed
+        row = db.execute(
+            "SELECT last_serial FROM order_no_counters WHERE date_prefix = ?", (date_prefix,)
+        ).fetchone()
+        if row is None:
+            db.execute(
+                "INSERT INTO order_no_counters(date_prefix, last_serial) VALUES (?, ?)",
+                (date_prefix, serial),
+            )
+        elif serial > row[0]:
+            db.execute(
+                "UPDATE order_no_counters SET last_serial = ? WHERE date_prefix = ?",
+                (serial, date_prefix),
+            )
+
+    def next_order_no(self, date_prefix: str) -> str:
+        """Return the next order number for the day, never reusing a deleted one."""
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT last_serial FROM order_no_counters WHERE date_prefix = ?", (date_prefix,)
+            ).fetchone()
+            serial = row[0] if row is not None else 0
+            rows = db.execute(
+                "SELECT order_no FROM orders WHERE order_no LIKE ?", (f"{date_prefix}-%",)
+            ).fetchall()
+        for (order_no,) in rows:
+            parsed = split_order_no(order_no)
+            if parsed is not None and parsed[0] == date_prefix:
+                serial = max(serial, parsed[1])
+        return f"{date_prefix}-{serial + 1:03d}"
 
     def load(self) -> list[dict]:
         with self._transaction() as db:
@@ -74,11 +127,13 @@ class StatisticsDatabase:
                 db.execute("DELETE FROM orders WHERE order_no = ?", (previous_order_no,))
             db.execute("INSERT OR REPLACE INTO orders(order_no, payload) VALUES (?, ?)",
                        (item["order_no"], json.dumps(stored, ensure_ascii=False)))
+            self._record_order_no(db, item["order_no"])
 
     def delete(self, order_no: str) -> None:
         with self._transaction() as db:
             db.execute("DELETE FROM orders WHERE order_no = ?", (order_no,))
 
     def clear(self) -> None:
+        # 序号计数器不清空：删除订单或清空统计后，新订单号继续递增。
         with self._transaction() as db:
             db.execute("DELETE FROM orders")
