@@ -12,6 +12,11 @@ from .views.profile_dialogs import ProfileDialogsMixin
 from .views.statistics_view import StatisticsViewMixin
 from .. import __version__
 from ..application.quote_service import QuoteService
+from ..domain.print_options import (
+    DEFAULT_INFILL_PERCENT,
+    DEFAULT_PRINT_QUALITY,
+    PRINT_QUALITY_LABELS,
+)
 from ..infrastructure.app_settings import load_app_settings
 from ..infrastructure.profile_repository import ProfileRepository
 from ..infrastructure.statistics_database import StatisticsDatabase
@@ -50,6 +55,8 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
         self.order_vars = {key: tk.StringVar(value=value) for key, value in self.ORDER_DEFAULTS.items()}
         self.order_material = tk.StringVar(value=first_material)
         self.order_color = tk.StringVar()
+        self.order_infill = tk.StringVar(value=str(DEFAULT_INFILL_PERCENT))
+        self.order_quality = tk.StringVar(value=PRINT_QUALITY_LABELS[DEFAULT_PRINT_QUALITY])
         self.edit_material = tk.StringVar(value=first_material)
         self.is_expedited = tk.BooleanVar()
         self.additional_note = tk.StringVar()
@@ -61,7 +68,7 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
         self.result_vars = {key: tk.StringVar(value="—") for key in (
             "order_type", "order_info", "actual_base", "quote_base", "expedite_fee", "other_fee",
             "batch_fee", "actual_total", "quote_subtotal", "pricing_base", "final_price", "profit", "steps",
-            "quote_time", "material", "color", "hours", "weight", "plates", "note",
+            "quote_time", "material", "color", "infill", "print_quality", "hours", "weight", "plates", "note",
         )}
         self._configure_style()
         self._build_ui()
@@ -70,7 +77,7 @@ class PriceCalculatorApp(QuoteViewMixin, DetailsViewMixin, SettingsViewMixin, Pr
         self.edit_material.trace_add("write", self._load_profile)
         for variable in (
             *self.order_vars.values(), self.order_material, self.order_color,
-            self.is_expedited, self.additional_note,
+            self.order_infill, self.order_quality, self.is_expedited, self.additional_note,
         ):
             variable.trace_add("write", self._invalidate_quote)
         self._load_profile()

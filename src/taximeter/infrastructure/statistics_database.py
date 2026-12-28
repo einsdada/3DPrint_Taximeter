@@ -108,6 +108,8 @@ class StatisticsDatabase:
                 item["result"] = QuoteResult(**result_data)
                 item.setdefault("is_expedited", item["result"].order_type.startswith("加急"))
                 item.setdefault("color", "")
+                item.setdefault("infill_percent", None)
+                item.setdefault("print_quality", None)
                 item.setdefault("note", "")
                 item.setdefault("created_at", "")
                 item.setdefault("updated_at", item["created_at"])

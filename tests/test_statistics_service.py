@@ -21,13 +21,15 @@ def make_item(
     *,
     material: str = "PLA",
     color: str = "",
+    infill_percent: int | None = None,
+    print_quality: str | None = None,
     note: str = "",
     created_at: str = "2026-01-01T10:00:00",
     quote: float = 100.0,
     cost: float = 60.0,
     profit: float = 40.0,
 ) -> dict:
-    return {
+    item = {
         "order_no": order_no,
         "order": {"hours": 10.0, "weight": 100.0, "plates": 1.0, "other_fee": 0.0},
         "material": material,
@@ -37,6 +39,11 @@ def make_item(
         "updated_at": created_at,
         "result": SimpleNamespace(final_price=quote, actual_total=cost, profit=profit),
     }
+    if infill_percent is not None:
+        item["infill_percent"] = infill_percent
+    if print_quality is not None:
+        item["print_quality"] = print_quality
+    return item
 
 
 class StatisticsServiceTests(unittest.TestCase):
@@ -70,6 +77,40 @@ class StatisticsServiceTests(unittest.TestCase):
         self.assertEqual(
             [item["order_no"] for item in statistics_service.sort_orders(self.items, "profit_rate")],
             ["A-001", "B-002"],
+        )
+
+    def test_filter_and_sort_by_print_options(self) -> None:
+        items = [
+            make_item("LEGACY"),
+            make_item("HIGH-008-10", infill_percent=10, print_quality="high_008"),
+            make_item("HIGH-012-15", infill_percent=15, print_quality="high_012"),
+            make_item("STANDARD-016-40", infill_percent=40, print_quality="standard_016"),
+            make_item("STANDARD-024-100", infill_percent=100, print_quality="standard_024"),
+        ]
+
+        self.assertEqual(
+            [item["order_no"] for item in statistics_service.filter_orders(items, query="0.16mm 标准")],
+            ["STANDARD-016-40"],
+        )
+        self.assertEqual(
+            [item["order_no"] for item in statistics_service.filter_orders(items, query="15%")],
+            ["HIGH-012-15"],
+        )
+        self.assertEqual(
+            [item["order_no"] for item in statistics_service.filter_orders(items, query="0.24mm")],
+            ["STANDARD-024-100"],
+        )
+        self.assertEqual(
+            [item["order_no"] for item in statistics_service.sort_orders(items, "infill")],
+            ["LEGACY", "HIGH-008-10", "HIGH-012-15", "STANDARD-016-40", "STANDARD-024-100"],
+        )
+        self.assertEqual(
+            [item["order_no"] for item in statistics_service.sort_orders(items, "quality")],
+            ["LEGACY", "HIGH-008-10", "HIGH-012-15", "STANDARD-016-40", "STANDARD-024-100"],
+        )
+        self.assertEqual(
+            [item["order_no"] for item in statistics_service.sort_orders(items, "quality", reverse=True)],
+            ["STANDARD-024-100", "STANDARD-016-40", "HIGH-012-15", "HIGH-008-10", "LEGACY"],
         )
 
     def test_summarize_orders_computes_totals_and_both_profit_rates(self) -> None:

@@ -2,6 +2,14 @@ import tkinter as tk
 from tkinter import ttk
 from datetime import date, datetime
 from ...application import statistics_service
+from ...domain.print_options import (
+    DEFAULT_PRINT_QUALITY,
+    PRINT_QUALITY_LABELS,
+    format_infill,
+    format_print_quality,
+    infill_input_value,
+    normalize_print_quality,
+)
 from .date_picker_dialog import DatePickerDialog
 
 
@@ -76,7 +84,7 @@ class StatisticsViewMixin:
         ttk.Label(date_filters, text="格式：YYYY-MM-DD", style="Hint.TLabel").pack(side="left")
 
     def _build_statistics_table(self, parent: ttk.Frame) -> None:
-        columns = ("order_no", "created_at", "updated_at", "material", "color", "hours", "weight", "plates", "quote", "cost", "profit", "profit_rate", "note")
+        columns = ("order_no", "created_at", "updated_at", "material", "color", "infill", "quality", "hours", "weight", "plates", "quote", "cost", "profit", "profit_rate", "note")
         table = ttk.Frame(parent)
         table.pack(fill="both", expand=True)
         self.statistics_tree = ttk.Treeview(table, columns=columns, show="headings", height=15)
@@ -86,7 +94,7 @@ class StatisticsViewMixin:
             yscrollcommand=vertical_scrollbar.set,
             xscrollcommand=horizontal_scrollbar.set,
         )
-        headings = {"order_no": "订单号", "created_at": "创建时间", "updated_at": "最近修改", "material": "耗材", "color": "颜色", "hours": "总加工时长", "weight": "消耗量", "plates": "盘数", "note": "备注", "quote": "报价", "cost": "实际成本", "profit": "预计利润", "profit_rate": "订单利润率"}
+        headings = {"order_no": "订单号", "created_at": "创建时间", "updated_at": "最近修改", "material": "耗材", "color": "颜色", "infill": "填充", "quality": "打印质量", "hours": "总加工时长", "weight": "消耗量", "plates": "盘数", "note": "备注", "quote": "报价", "cost": "实际成本", "profit": "预计利润", "profit_rate": "订单利润率"}
         self.statistics_headings = headings
         self.statistics_sort_column = "created_at"
         self.statistics_sort_reverse = True
@@ -94,6 +102,8 @@ class StatisticsViewMixin:
             "order_no": 120,
             "material": 75,
             "color": 70,
+            "infill": 80,
+            "quality": 110,
             "hours": 95,
             "weight": 80,
             "plates": 55,
@@ -314,7 +324,7 @@ class StatisticsViewMixin:
         profit_rate = result.profit / result.final_price if result.final_price else 0.0
         dialog = tk.Toplevel(self)
         dialog.title(f"订单详情 - {item['order_no']}")
-        dialog.geometry("540x520")
+        dialog.geometry("540x580")
         dialog.resizable(False, False)
         dialog.transient(self)
 
@@ -328,6 +338,8 @@ class StatisticsViewMixin:
         basic_rows = (
             ("耗材类型", item["material"]),
             ("打印颜色", item.get("color") or "未记录"),
+            ("填充", format_infill(item.get("infill_percent"))),
+            ("打印质量", format_print_quality(item.get("print_quality"))),
             ("总加工时长", f"{order['hours']:g} h"),
             ("消耗量", f"{order['weight']:g} g"),
             ("打印盘数", f"{order['plates']:g} 盘"),
@@ -365,6 +377,9 @@ class StatisticsViewMixin:
         order = item["order"]
         self.order_material.set(item["material"])
         self.order_color.set(item.get("color", ""))
+        self.order_infill.set(infill_input_value(item.get("infill_percent")))
+        quality_code = normalize_print_quality(item.get("print_quality")) or DEFAULT_PRINT_QUALITY
+        self.order_quality.set(PRINT_QUALITY_LABELS[quality_code])
         self.order_vars["hours"].set(str(order["hours"]))
         self.order_vars["weight"].set(str(order["weight"]))
         self.order_vars["plates"].set(str(order["plates"]))
@@ -407,7 +422,9 @@ class StatisticsViewMixin:
             order_profit_rate = statistics_service.profit_rate(result)
             self.statistics_tree.insert("", "end", values=(
                 item["order_no"], item.get("created_at", ""), item.get("updated_at", ""),
-                item["material"], item.get("color") or "未记录", f"{item['order']['hours']:g}", f"{item['order']['weight']:g}",
+                item["material"], item.get("color") or "未记录",
+                format_infill(item.get("infill_percent")), format_print_quality(item.get("print_quality")),
+                f"{item['order']['hours']:g}", f"{item['order']['weight']:g}",
                 f"{item['order']['plates']:g}", f"{result.final_price:.2f}",
                 f"{result.actual_total:.2f}", f"{result.profit:.2f}", f"{order_profit_rate:.2%}", item.get("note", "")))
         latest = statistics_service.latest_order_no(visible_orders)

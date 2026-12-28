@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from ..domain.print_options import (
+    format_infill,
+    format_print_quality,
+    infill_sort_value,
+    print_quality_sort_value,
+)
 
 ALL_MATERIALS = "全部耗材"
 DEFAULT_PAGE_SIZE = 100
@@ -58,7 +64,14 @@ def filter_orders(
     items = []
     for item in orders:
         searchable = " ".join(
-            (item["order_no"], item["material"], item.get("color", ""), item.get("note", ""))
+            (
+                item["order_no"],
+                item["material"],
+                item.get("color", ""),
+                item.get("note", ""),
+                format_infill(item.get("infill_percent")),
+                format_print_quality(item.get("print_quality")),
+            )
         ).lower()
         if query and query not in searchable:
             continue
@@ -84,6 +97,8 @@ def sort_value(item: dict, column: str):
         "updated_at": item.get("updated_at", ""),
         "material": item["material"],
         "color": item.get("color", ""),
+        "infill": infill_sort_value(item.get("infill_percent")),
+        "quality": print_quality_sort_value(item.get("print_quality")),
         "hours": order["hours"],
         "weight": order["weight"],
         "plates": order["plates"],

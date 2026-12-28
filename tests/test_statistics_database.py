@@ -128,6 +128,25 @@ class StatisticsDatabaseTests(unittest.TestCase):
         self.assertEqual(len(self.database.load_errors), 1)
         self.assertIn("高于当前支持的版本", self.database.load_errors[0])
 
+    def test_print_options_are_saved_and_loaded(self) -> None:
+        item = self.make_item("PRINT-001")
+        item["infill_percent"] = 35
+        item["print_quality"] = "standard_016"
+
+        self.database.save(item)
+        loaded = self.database.load()[0]
+
+        self.assertEqual(loaded["infill_percent"], 35)
+        self.assertEqual(loaded["print_quality"], "standard_016")
+
+    def test_legacy_record_without_print_options_loads_as_unrecorded(self) -> None:
+        self.database.save(self.make_item("LEGACY-PRINT"))
+
+        loaded = self.database.load()[0]
+
+        self.assertIsNone(loaded["infill_percent"])
+        self.assertIsNone(loaded["print_quality"])
+
 
 class OrderNumberSequenceTests(unittest.TestCase):
     def setUp(self) -> None:

@@ -317,6 +317,136 @@ class OrderNumberGenerationTests(HiddenAppTestCase):
         self.assertEqual(self.app.order_no.get(), self.next_number(last["order_no"]))
 
 
+class PrintOptionsTests(HiddenAppTestCase):
+    def test_defaults_and_available_options(self) -> None:
+        self.assertEqual(self.app.order_infill.get(), "15")
+        self.assertEqual(self.app.order_quality.get(), "0.20mm 高质量")
+        self.assertEqual(float(self.app.order_infill_spinbox.cget("from")), 0.0)
+        self.assertEqual(float(self.app.order_infill_spinbox.cget("to")), 100.0)
+        self.assertEqual(
+            tuple(self.app.order_quality_combo.cget("values")),
+            (
+                "0.08mm 高质量", "0.12mm 高质量", "0.16mm 高质量", "0.16mm 标准",
+                "0.20mm 高质量", "0.20mm 标准", "0.24mm 标准",
+            ),
+        )
+        self.assertEqual(str(self.app.order_quality_combo.cget("state")), "readonly")
+
+    def test_selected_options_are_quoted_saved_and_shown_in_statistics(self) -> None:
+        self.fill_quote()
+        self.app.order_infill.set("35")
+        self.app.order_quality.set("0.12mm 高质量")
+        self.app.calculate()
+
+        self.assertEqual(self.app.last_quote["infill_percent"], 35)
+        self.assertEqual(self.app.last_quote["print_quality"], "high_012")
+        self.assertEqual(self.app.result_vars["infill"].get(), "35%")
+        self.assertEqual(self.app.result_vars["print_quality"].get(), "0.12mm 高质量")
+
+        self.app.generate_order_no()
+        self.app.add_to_statistics()
+        saved = self.app.statistics_orders[-1]
+        self.assertEqual(saved["infill_percent"], 35)
+        self.assertEqual(saved["print_quality"], "high_012")
+        loaded = self.app.statistics_database.load()
+        self.assertEqual(loaded[0]["infill_percent"], 35)
+        self.assertEqual(loaded[0]["print_quality"], "high_012")
+
+        columns = tuple(self.app.statistics_tree.cget("columns"))
+        values = self.app.statistics_tree.item(self.tree_iid_for(saved["order_no"]), "values")
+        row = dict(zip(columns, values))
+        self.assertEqual(row["infill"], "35%")
+        self.assertEqual(row["quality"], "0.12mm 高质量")
+
+    def test_changing_print_options_invalidates_quote(self) -> None:
+        self.fill_quote()
+        self.assertIsNotNone(self.app.last_quote)
+
+        self.app.order_infill.set("45")
+
+        self.assertIsNone(self.app.last_quote)
+        self.assertEqual(self.app.result_vars["infill"].get(), "—")
+        self.assertIn("重新计算", self.app.statistics_notice.get())
+
+        self.app.calculate()
+        self.assertEqual(self.app.last_quote["infill_percent"], 45)
+        self.app.order_quality.set("0.24mm 标准")
+        self.assertIsNone(self.app.last_quote)
+        self.assertEqual(self.app.result_vars["print_quality"].get(), "—")
+        self.assertIn("重新计算", self.app.statistics_notice.get())
+
+    def test_invalid_infill_is_rejected_before_quoting(self) -> None:
+        for invalid in ("", "-1", "101", "15.5", "abc"):
+            with self.subTest(infill=invalid):
+                self.app.order_infill.set("15")
+                self.fill_quote()
+                self.app.order_infill.set(invalid)
+
+                self.app.calculate()
+
+                self.assertIsNone(self.app.last_quote)
+                self.assertEqual(self.alerts[-1][0], "填充率无效")
+
+    def test_editing_restores_print_options_and_clear_resets_them(self) -> None:
+        self.fill_quote()
+        self.app.order_infill.set("35")
+        self.app.order_quality.set("0.24mm 标准")
+        self.app.calculate()
+        saved = self.add_current_quote().copy()
+
+        self.app.clear_order()
+        self.assertEqual(self.app.order_infill.get(), "15")
+        self.assertEqual(self.app.order_quality.get(), "0.20mm 高质量")
+
+        self.start_editing(saved)
+        self.assertEqual(self.app.order_infill.get(), "35")
+        self.assertEqual(self.app.order_quality.get(), "0.24mm 标准")
+
+    def test_legacy_order_without_print_options_is_shown_as_unrecorded(self) -> None:
+        self.fill_quote()
+        self.app.generate_order_no()
+        self.app.add_to_statistics()
+        saved = self.app.statistics_orders[-1]
+        saved.pop("infill_percent")
+        saved.pop("print_quality")
+        self.app._refresh_statistics()
+
+        columns = tuple(self.app.statistics_tree.cget("columns"))
+        values = self.app.statistics_tree.item(self.tree_iid_for(saved["order_no"]), "values")
+        row = dict(zip(columns, values))
+        self.assertEqual(row["infill"], "未记录")
+        self.assertEqual(row["quality"], "未记录")
+
+        self.start_editing(saved)
+        self.assertEqual(self.app.order_infill.get(), "15")
+        self.assertEqual(self.app.order_quality.get(), "0.20mm 高质量")
+
+    def test_legacy_quality_codes_are_mapped_to_new_options(self) -> None:
+        self.fill_quote()
+        self.app.generate_order_no()
+        self.app.add_to_statistics()
+        saved = self.app.statistics_orders[-1]
+        columns = tuple(self.app.statistics_tree.cget("columns"))
+        for legacy_code, expected in (
+            ("ultra", "0.08mm 高质量"),
+            ("extra_fine", "0.08mm 高质量"),
+            ("fine", "0.12mm 高质量"),
+            ("optimal", "0.16mm 高质量"),
+            ("standard", "0.20mm 标准"),
+            ("draft", "0.24mm 标准"),
+            ("extra_draft", "0.24mm 标准"),
+        ):
+            with self.subTest(legacy_code=legacy_code):
+                saved["print_quality"] = legacy_code
+                self.app._refresh_statistics()
+                values = self.app.statistics_tree.item(self.tree_iid_for(saved["order_no"]), "values")
+                row = dict(zip(columns, values))
+                self.assertEqual(row["quality"], expected)
+
+                self.start_editing(saved)
+                self.assertEqual(self.app.order_quality.get(), expected)
+
+
 class FirstRunConfigTests(HiddenAppTestCase):
     def test_missing_local_config_is_created_from_template(self) -> None:
         self.assertTrue(self.config_path.exists())

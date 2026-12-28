@@ -1,6 +1,16 @@
 import tkinter as tk
 from tkinter import ttk
 from datetime import datetime
+from ...domain.print_options import (
+    DEFAULT_INFILL_PERCENT,
+    DEFAULT_PRINT_QUALITY,
+    INFILL_MAX_PERCENT,
+    INFILL_MIN_PERCENT,
+    PRINT_QUALITY_BY_LABEL,
+    PRINT_QUALITY_LABELS,
+    format_infill,
+    parse_infill_percent,
+)
 
 
 class QuoteViewMixin:
@@ -45,10 +55,28 @@ class QuoteViewMixin:
             values=("黑色", "白色", "灰色", "红色", "橙色", "黄色", "绿色", "蓝色", "紫色", "粉色", "透明"),
         )
         self.order_color_combo.grid(row=6, column=1, padx=(0, 12), pady=(0, 8), sticky="ew")
-        ttk.Label(order, text="附加备注").grid(row=7, column=0, columnspan=2, padx=(0, 12), pady=(6, 2), sticky="w")
-        ttk.Entry(order, textvariable=self.additional_note).grid(row=8, column=0, columnspan=2, padx=(0, 12), pady=(0, 8), sticky="ew")
-        ttk.Button(order, text="清空订单", command=self.clear_order).grid(row=9, column=0, pady=(14, 0), sticky="w")
-        ttk.Button(order, text="计算报价", command=self.calculate, style="Action.TButton").grid(row=9, column=1, padx=(0, 12), pady=(14, 0), sticky="e")
+        ttk.Label(order, text="填充率（%）").grid(row=7, column=0, padx=(0, 12), pady=(6, 2), sticky="w")
+        self.order_infill_spinbox = ttk.Spinbox(
+            order,
+            from_=INFILL_MIN_PERCENT,
+            to=INFILL_MAX_PERCENT,
+            increment=5,
+            textvariable=self.order_infill,
+            width=10,
+        )
+        self.order_infill_spinbox.grid(row=8, column=0, padx=(0, 12), pady=(0, 8), sticky="ew")
+        ttk.Label(order, text="打印质量").grid(row=7, column=1, padx=(0, 12), pady=(6, 2), sticky="w")
+        self.order_quality_combo = ttk.Combobox(
+            order,
+            textvariable=self.order_quality,
+            values=tuple(PRINT_QUALITY_LABELS.values()),
+            state="readonly",
+        )
+        self.order_quality_combo.grid(row=8, column=1, padx=(0, 12), pady=(0, 8), sticky="ew")
+        ttk.Label(order, text="附加备注").grid(row=9, column=0, columnspan=2, padx=(0, 12), pady=(6, 2), sticky="w")
+        ttk.Entry(order, textvariable=self.additional_note).grid(row=10, column=0, columnspan=2, padx=(0, 12), pady=(0, 8), sticky="ew")
+        ttk.Button(order, text="清空订单", command=self.clear_order).grid(row=11, column=0, pady=(14, 0), sticky="w")
+        ttk.Button(order, text="计算报价", command=self.calculate, style="Action.TButton").grid(row=11, column=1, padx=(0, 12), pady=(14, 0), sticky="e")
 
         customer = ttk.LabelFrame(parent, text="客户报价预览", style="Card.TLabelframe")
         customer.grid(row=0, column=0, padx=(0, 10), sticky="nsew")
@@ -61,6 +89,8 @@ class QuoteViewMixin:
             ("报价时间", self.result_vars["quote_time"]),
             ("耗材类型", self.result_vars["material"]),
             ("打印颜色", self.result_vars["color"]),
+            ("填充", self.result_vars["infill"]),
+            ("打印质量", self.result_vars["print_quality"]),
             ("总加工时长", self.result_vars["hours"]),
             ("打印盘数", self.result_vars["plates"]),
             ("附加备注", self.result_vars["note"]),
@@ -68,9 +98,9 @@ class QuoteViewMixin:
         for row, (label, variable) in enumerate(preview_rows, 2):
             ttk.Label(customer, text=f"{label}：", style="ResultName.TLabel").grid(row=row, column=0, pady=3, sticky="nw")
             ttk.Label(customer, textvariable=variable, wraplength=205, justify="left").grid(row=row, column=1, padx=(8, 0), pady=3, sticky="nw")
-        ttk.Separator(customer).grid(row=10, column=0, columnspan=2, pady=(12, 10), sticky="ew")
-        ttk.Label(customer, text="应付总价", style="ResultName.TLabel").grid(row=11, column=0, sticky="w")
-        ttk.Label(customer, textvariable=self.result_vars["final_price"], style="Price.TLabel").grid(row=11, column=1, sticky="e")
+        ttk.Separator(customer).grid(row=12, column=0, columnspan=2, pady=(12, 10), sticky="ew")
+        ttk.Label(customer, text="应付总价", style="ResultName.TLabel").grid(row=13, column=0, sticky="w")
+        ttk.Label(customer, textvariable=self.result_vars["final_price"], style="Price.TLabel").grid(row=13, column=1, sticky="e")
 
         order_bar = ttk.Frame(parent, padding=(0, 12, 0, 0))
         order_bar.grid(row=1, column=0, columnspan=2, sticky="ew")
@@ -98,6 +128,17 @@ class QuoteViewMixin:
             self.show_centered_alert("缺少打印颜色", "请选择或填写打印颜色。")
             return
         try:
+            infill_percent = parse_infill_percent(self.order_infill.get())
+        except ValueError as error:
+            self.show_centered_alert("填充率无效", str(error))
+            return
+        infill_label = format_infill(infill_percent)
+        quality_label = self.order_quality.get()
+        print_quality = PRINT_QUALITY_BY_LABEL.get(quality_label)
+        if print_quality is None:
+            self.show_centered_alert("缺少打印质量", "请选择打印质量。")
+            return
+        try:
             order = self._numbers({key: var.get() for key, var in self.order_vars.items()}, "请填写完整的订单信息。")
             profile = self._numbers(self.profiles[self.order_material.get()], "请填写完整的耗材参数。")
             result = self.quote_service.quote(order, profile, self.is_expedited.get())
@@ -111,6 +152,8 @@ class QuoteViewMixin:
             "profile": profile,
             "material": self.order_material.get(),
             "color": color,
+            "infill_percent": infill_percent,
+            "print_quality": print_quality,
             "note": self.additional_note.get().strip(),
             "result": result,
             "is_expedited": self.is_expedited.get(),
@@ -121,16 +164,23 @@ class QuoteViewMixin:
         self.result_vars["quote_time"].set(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         self.result_vars["material"].set(self.order_material.get())
         self.result_vars["color"].set(color)
+        self.result_vars["infill"].set(infill_label)
+        self.result_vars["print_quality"].set(quality_label)
         self.result_vars["hours"].set(f"{order['hours']:g} h")
         self.result_vars["weight"].set(f"{order['weight']:g} g")
         self.result_vars["plates"].set(f"{order['plates']:g} 盘")
         self.result_vars["note"].set(self.additional_note.get().strip() or "无")
-        info = f"{self.order_material.get()}   |   颜色：{color}   |   总加工时长：{order['hours']:g} h   |   消耗量：{order['weight']:g} g   |   {order['plates']:g} 盘"
+        info = (
+            f"{self.order_material.get()}   |   颜色：{color}   |   填充：{infill_label}   |   "
+            f"打印质量：{quality_label}   |   总加工时长：{order['hours']:g} h   |   "
+            f"消耗量：{order['weight']:g} g   |   {order['plates']:g} 盘"
+        )
         if self.additional_note.get().strip():
             info += f"   |   备注：{self.additional_note.get().strip()}"
         self.result_vars["order_info"].set(info)
         self.result_vars["steps"].set(
             f"所用配置：{self.order_material.get()}\n"
+            f"打印要求：填充 {infill_label}，打印质量 {quality_label}（仅随订单记录，不参与计价）\n"
             f"1. 真实基础成本 = (({profile['power']:g} kW × {profile['cost_electricity']:g} 元/度 + "
             f"{profile['cost_machine']:g} 元/h) × {order['hours']:g} h) + "
             f"{profile['cost_material']:g} 元/g × {order['weight']:g} g = {result.actual_base:.2f} 元\n"
@@ -168,6 +218,8 @@ class QuoteViewMixin:
         self.order_vars["other_fee"].set("0")
         self.order_material.set(next(iter(self.profiles)))
         self.order_color.set("")
+        self.order_infill.set(str(DEFAULT_INFILL_PERCENT))
+        self.order_quality.set(PRINT_QUALITY_LABELS[DEFAULT_PRINT_QUALITY])
         self.is_expedited.set(False)
         self.additional_note.set("")
         for variable in self.result_vars.values():

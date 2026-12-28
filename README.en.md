@@ -5,6 +5,7 @@ A Python/Tkinter pricing and order-accounting tool for 3D-printing services. Eac
 ## Features
 
 - Calculate quotes from print time, material weight, plate count, material, rush status, and extra fees.
+- Record infill density (0–100%, default 15%) and print quality (layer height + High Quality/Standard, default 0.20mm High Quality, following the 0.4mm nozzle presets of newer Bambu Studio models) with each order; both are shown in the quote preview, order details, and statistics list and do not affect pricing.
 - Validate that material parameters are finite and non-negative.
 - Display a customer-ready price preview and an internal cost/profit breakdown.
 - Generate date-based order numbers that keep increasing and are never reused after an order is deleted or statistics are cleared.
